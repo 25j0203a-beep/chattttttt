@@ -1,0 +1,395 @@
+<!DOCTYPE html>
+<html>
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Voice Chat</title>
+<style>
+  * { box-sizing: border-box; }
+  body {
+    margin: 0; min-height: 100vh; background: #14161c; color: #e8eaf0;
+    font-family: -apple-system, BlinkMacSystemFont, "Hiragino Sans", "Noto Sans JP", sans-serif;
+    display: flex; align-items: center; justify-content: center; padding: 16px;
+  }
+  .card {
+    width: 100%; max-width: 420px; background: #1e212b; border-radius: 16px;
+    padding: 24px; box-shadow: 0 8px 30px rgba(0,0,0,.4);
+  }
+  h1 { margin: 0 0 16px; font-size: 20px; }
+  label { font-size: 12px; color: #9aa0b4; }
+  input {
+    width: 100%; padding: 10px 12px; margin: 4px 0 16px; border-radius: 8px;
+    border: 1px solid #343949; background: #14161c; color: #e8eaf0; font-size: 16px;
+  }
+  button {
+    width: 100%; padding: 14px; margin-bottom: 10px; border: 0; border-radius: 10px;
+    font-size: 16px; font-weight: 600; cursor: pointer; color: #fff; background: #3b6cf6;
+  }
+  button.sub { background: #343949; }
+  button.danger { background: #d64550; }
+  button:disabled { opacity: .4; cursor: default; }
+  #status {
+    padding: 12px; border-radius: 8px; background: #14161c; margin-bottom: 12px;
+    text-align: center; font-size: 15px;
+  }
+  #status.ok { color: #4cd98a; }
+  #status.warn { color: #f5c04a; }
+  #status.err { color: #ff6b6b; }
+  #rtt { text-align: center; font-size: 13px; color: #9aa0b4; margin-bottom: 12px; min-height: 18px; }
+  .meter { height: 8px; background: #14161c; border-radius: 4px; overflow: hidden; margin-bottom: 16px; }
+  #level { height: 100%; width: 0%; background: #4cd98a; transition: width .08s; }
+  .hint { font-size: 12px; color: #9aa0b4; line-height: 1.6; margin-top: 8px; }
+</style>
+</head>
+<body>
+<div class="card">
+  <h1>🎙 Voice Chat</h1>
+
+  <label for="room">ルーム名（2人で同じにする。基本はそのままでOK）</label>
+  <input id="room" value="main" autocomplete="off">
+
+  <div id="status">未接続</div>
+  <div id="rtt"></div>
+
+  <label>自分のマイク音量</label>
+  <div class="meter"><div id="level"></div></div>
+
+  <button id="join">参加する</button>
+  <button id="mute" class="sub" disabled>🎤 ミュート</button>
+  <button id="tap" class="sub" hidden>🔊 音が出ない場合はここをタップ</button>
+  <button id="leave" class="danger" disabled>退出</button>
+
+  <div class="hint">イヤホンやヘッドホンの使用をおすすめします（スピーカーだとエコーが出ます）。</div>
+  <audio id="remote" autoplay playsinline></audio>
+</div>
+
+<script>
+// ===== 設定 =====
+// ★ここをGASの /exec のURLに書き換える
+const GAS_URL = 'https://script.google.com/macros/s/AKfycbw580I8r5V0P9KCGNvvIFs1N0KJb_UqtM1VvdQhStX2a29H6OCRuSncLqCWuJc2Bstt/exec';
+
+const ICE_CONFIG = {
+  iceServers: [
+    { urls: 'stun:stun.l.google.com:19302' },
+    { urls: 'stun:stun1.l.google.com:19302' }
+    // つながらない回線の場合は、ここに TURN サーバーを追加:
+    // { urls: 'turn:example.com:3478', username: 'user', credential: 'pass' }
+  ],
+  bundlePolicy: 'max-bundle'
+};
+
+// ===== ユーティリティ =====
+const $ = function (id) { return document.getElementById(id); };
+const sleep = function (ms) { return new Promise(function (r) { setTimeout(r, ms); }); };
+
+// GASのAPIを呼ぶ。Content-Typeを指定しない(text/plain)ことで事前確認通信を避けて高速化
+async function gs(fn) {
+  const args = Array.prototype.slice.call(arguments, 1);
+  const res = await fetch(GAS_URL, {
+    method: 'POST',
+    body: JSON.stringify({ fn: fn, args: args })
+  });
+  const data = await res.json();
+  if (data && data.error && fn !== 'join') throw new Error(data.error);
+  return data;
+}
+
+function setStatus(text, cls) {
+  const el = $('status');
+  el.textContent = text;
+  el.className = cls || '';
+}
+
+// ===== 状態 =====
+let myId = sessionStorage.getItem('vc_id');
+if (!myId) {
+  myId = Math.random().toString(36).slice(2, 10);
+  sessionStorage.setItem('vc_id', myId);
+}
+let room = 'main';
+let localStream = null;
+let pc = null;
+let peerId = null;
+let role = null;        // 'caller'（発信側）or 'callee'（受信側）
+let running = false;
+let retryTimer = null;
+let statsTimer = null;
+let levelTimer = null;
+let audioCtx = null;
+
+// ===== PeerConnection =====
+function closePc() {
+  clearTimeout(retryTimer);
+  clearInterval(statsTimer);
+  $('rtt').textContent = '';
+  if (pc) {
+    pc.onconnectionstatechange = null;
+    pc.ontrack = null;
+    try { pc.close(); } catch (e) {}
+    pc = null;
+  }
+}
+
+function newPc() {
+  closePc();
+  const p = new RTCPeerConnection(ICE_CONFIG);
+  pc = p;
+  localStream.getTracks().forEach(function (t) { p.addTrack(t, localStream); });
+
+  p.ontrack = function (e) {
+    const el = $('remote');
+    el.srcObject = e.streams[0] || new MediaStream([e.track]);
+    // 受信バッファを最小にして遅延を減らす（対応ブラウザのみ）
+    try { e.receiver.jitterBufferTarget = 0; } catch (err) {}
+    try { e.receiver.playoutDelayHint = 0; } catch (err) {}
+    el.play().then(function () { $('tap').hidden = true; })
+      .catch(function () { $('tap').hidden = false; });
+  };
+
+  p.onconnectionstatechange = function () {
+    if (pc !== p) return;
+    const s = p.connectionState;
+    if (s === 'connected') {
+      clearTimeout(retryTimer);
+      setStatus('通話中', 'ok');
+      startStats();
+    } else if (s === 'disconnected') {
+      setStatus('接続が不安定です…', 'warn');
+    } else if (s === 'failed') {
+      setStatus('接続に失敗。再接続中…', 'warn');
+      if (role === 'caller') retryCall();
+    }
+  };
+  return p;
+}
+
+// ICE候補の収集完了を待つ（最大2.5秒）。まとめて1回で送るので往復が少なくて済む
+function waitIce(p) {
+  return new Promise(function (resolve) {
+    if (p.iceGatheringState === 'complete') return resolve();
+    const timer = setTimeout(done, 2500);
+    function done() {
+      clearTimeout(timer);
+      p.removeEventListener('icegatheringstatechange', check);
+      resolve();
+    }
+    function check() {
+      if (p.iceGatheringState === 'complete') done();
+    }
+    p.addEventListener('icegatheringstatechange', check);
+  });
+}
+
+async function makeOffer(target) {
+  role = 'caller';
+  peerId = target;
+  const p = newPc();
+  setStatus('相手に接続中…', 'warn');
+  await p.setLocalDescription(await p.createOffer());
+  await waitIce(p);
+  if (pc !== p) return;
+  await gs('send', room, target, myId, { type: 'offer', sdp: p.localDescription.sdp });
+  retryTimer = setTimeout(retryCall, 9000); // 9秒つながらなければやり直し
+}
+
+async function retryCall() {
+  if (!running) return;
+  try {
+    const r = await gs('join', room, myId);
+    if (r.ok && r.others.length) {
+      await makeOffer(r.others[0]);
+    } else {
+      closePc();
+      role = null;
+      setStatus('相手の参加を待っています…', 'warn');
+    }
+  } catch (e) {}
+}
+
+async function onMsg(item) {
+  const from = item.from;
+  const msg = item.msg;
+  if (msg.type === 'offer') {
+    role = 'callee';
+    peerId = from;
+    const p = newPc();
+    setStatus('接続中…', 'warn');
+    await p.setRemoteDescription({ type: 'offer', sdp: msg.sdp });
+    await p.setLocalDescription(await p.createAnswer());
+    await waitIce(p);
+    if (pc !== p) return;
+    await gs('send', room, from, myId, { type: 'answer', sdp: p.localDescription.sdp });
+  } else if (msg.type === 'answer') {
+    if (pc && from === peerId && pc.signalingState === 'have-local-offer') {
+      await pc.setRemoteDescription({ type: 'answer', sdp: msg.sdp });
+    }
+  }
+}
+
+// ===== ポーリング（接続の取り次ぎ＋生存確認）=====
+async function loop() {
+  while (running) {
+    try {
+      const r = await gs('poll', room, myId);
+      for (let i = 0; i < r.msgs.length; i++) {
+        await onMsg(r.msgs[i]);
+      }
+      // 相手が退出したら待機状態に戻す
+      if (r.others === 0 && pc && pc.connectionState !== 'new') {
+        closePc();
+        role = null;
+        setStatus('相手が退出しました。待機中…', 'warn');
+      }
+    } catch (e) {
+      // 一時的なエラーは無視して続行
+    }
+    const connected = pc && pc.connectionState === 'connected';
+    await sleep(connected ? 2000 : 300);
+  }
+}
+
+// ===== 遅延表示 =====
+function startStats() {
+  clearInterval(statsTimer);
+  statsTimer = setInterval(async function () {
+    if (!pc || pc.connectionState !== 'connected') return;
+    try {
+      const stats = await pc.getStats();
+      let rtt = null;
+      stats.forEach(function (r) {
+        if (r.type === 'candidate-pair' && r.state === 'succeeded' &&
+            r.currentRoundTripTime != null && (r.nominated || r.selected)) {
+          rtt = r.currentRoundTripTime * 1000;
+        }
+      });
+      if (rtt != null) $('rtt').textContent = '往復遅延 ' + Math.round(rtt) + ' ms';
+    } catch (e) {}
+  }, 1000);
+}
+
+// ===== マイク音量メーター =====
+function setupMeter() {
+  try {
+    audioCtx = new (window.AudioContext || window.webkitAudioContext)();
+    const src = audioCtx.createMediaStreamSource(localStream);
+    const an = audioCtx.createAnalyser();
+    an.fftSize = 256;
+    src.connect(an);
+    const buf = new Uint8Array(an.fftSize);
+    levelTimer = setInterval(function () {
+      an.getByteTimeDomainData(buf);
+      let max = 0;
+      for (let i = 0; i < buf.length; i++) {
+        max = Math.max(max, Math.abs(buf[i] - 128));
+      }
+      $('level').style.width = Math.min(100, (max / 128) * 200) + '%';
+    }, 80);
+  } catch (e) {}
+}
+
+// ===== 開始 / 終了 =====
+async function start() {
+  room = ($('room').value || 'main').trim();
+  $('join').disabled = true;
+  $('room').disabled = true;
+
+  if (GAS_URL.indexOf('ここにデプロイID') !== -1) {
+    setStatus('GAS_URL が未設定です（index.html の先頭を書き換えてください）', 'err');
+    $('join').disabled = false;
+    $('room').disabled = false;
+    return;
+  }
+
+  try {
+    localStream = await navigator.mediaDevices.getUserMedia({
+      audio: {
+        echoCancellation: true,
+        noiseSuppression: true,
+        autoGainControl: true,
+        channelCount: 1,
+        sampleRate: 48000,
+        latency: 0
+      },
+      video: false
+    });
+  } catch (e) {
+    setStatus('マイクが使えません（' + e.name + '）', 'err');
+    $('join').disabled = false;
+    $('room').disabled = false;
+    return;
+  }
+
+  setupMeter();
+  setStatus('サーバーに接続中…', 'warn');
+
+  let r;
+  try {
+    r = await gs('join', room, myId);
+  } catch (e) {
+    setStatus('サーバーに接続できません（GAS_URLとデプロイ設定を確認）', 'err');
+    await stop();
+    return;
+  }
+  if (!r.ok) {
+    setStatus('このルームは満員です（2人まで）', 'err');
+    await stop();
+    return;
+  }
+
+  running = true;
+  $('mute').disabled = false;
+  $('leave').disabled = false;
+  loop();
+
+  if (r.others.length) {
+    await makeOffer(r.others[0]);
+  } else {
+    setStatus('相手の参加を待っています…', 'warn');
+  }
+}
+
+async function stop() {
+  running = false;
+  clearInterval(levelTimer);
+  closePc();
+  if (localStream) {
+    localStream.getTracks().forEach(function (t) { t.stop(); });
+    localStream = null;
+  }
+  if (audioCtx) {
+    try { audioCtx.close(); } catch (e) {}
+    audioCtx = null;
+  }
+  try { await gs('leave', room, myId); } catch (e) {}
+  $('level').style.width = '0%';
+  $('tap').hidden = true;
+  $('join').disabled = false;
+  $('room').disabled = false;
+  $('mute').disabled = true;
+  $('mute').textContent = '🎤 ミュート';
+  $('leave').disabled = true;
+  if ($('status').className !== 'err') setStatus('未接続');
+}
+
+// ===== ボタン =====
+$('join').onclick = start;
+$('leave').onclick = stop;
+$('mute').onclick = function () {
+  const t = localStream && localStream.getAudioTracks()[0];
+  if (!t) return;
+  t.enabled = !t.enabled;
+  $('mute').textContent = t.enabled ? '🎤 ミュート' : '🔇 ミュート解除';
+};
+$('tap').onclick = function () {
+  $('remote').play().then(function () { $('tap').hidden = true; });
+};
+window.addEventListener('pagehide', function () {
+  if (running) {
+    try {
+      navigator.sendBeacon(GAS_URL, JSON.stringify({ fn: 'leave', args: [room, myId] }));
+    } catch (e) {}
+  }
+});
+</script>
+</body>
+</html>
