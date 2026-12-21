@@ -6,19 +6,21 @@
 <title>Voice Chat</title>
 <style>
   * { box-sizing: border-box; }
+  [hidden] { display: none !important; }
   body {
     margin: 0; min-height: 100vh; background: #14161c; color: #e8eaf0;
     font-family: -apple-system, BlinkMacSystemFont, "Hiragino Sans", "Noto Sans JP", sans-serif;
-    display: flex; align-items: center; justify-content: center; padding: 16px;
+    padding: 16px;
   }
-  .card {
-    width: 100%; max-width: 420px; background: #1e212b; border-radius: 16px;
-    padding: 24px; box-shadow: 0 8px 30px rgba(0,0,0,.4);
-  }
+  .wrap { max-width: 960px; margin: 0 auto; }
   h1 { margin: 0 0 16px; font-size: 20px; }
+  .panel {
+    background: #1e212b; border-radius: 16px; padding: 18px 20px; margin-bottom: 14px;
+    box-shadow: 0 8px 30px rgba(0,0,0,.3);
+  }
   label { font-size: 12px; color: #9aa0b4; }
   input, select {
-    width: 100%; padding: 10px 12px; margin: 4px 0 16px; border-radius: 8px;
+    width: 100%; padding: 10px 12px; margin: 4px 0 14px; border-radius: 8px;
     border: 1px solid #343949; background: #14161c; color: #e8eaf0; font-size: 16px;
   }
   input[type=range] { padding: 0; margin: 8px 0 16px; accent-color: #3b6cf6; }
@@ -31,45 +33,113 @@
   button.sub { background: #343949; }
   button.on { background: #8a4df0; }
   button.danger { background: #d64550; }
+  button.recording { background: #d64550; }
   button:disabled { opacity: .4; cursor: default; }
+  .btnrow { display: flex; gap: 10px; }
+  .btnrow button { flex: 1; }
+  .two { display: flex; gap: 12px; }
+  .two > div { flex: 1; }
+
   #status {
-    padding: 12px; border-radius: 8px; background: #14161c; margin-bottom: 12px;
+    padding: 12px; border-radius: 8px; background: #1e212b; margin-bottom: 8px;
     text-align: center; font-size: 15px;
   }
   #status.ok { color: #4cd98a; }
   #status.warn { color: #f5c04a; }
   #status.err { color: #ff6b6b; }
   #rtt { text-align: center; font-size: 13px; color: #9aa0b4; margin-bottom: 12px; min-height: 18px; }
-  .meter { height: 8px; background: #14161c; border-radius: 4px; overflow: hidden; margin-bottom: 16px; }
+
+  /* 参加者のタイル */
+  .tiles { display: flex; flex-wrap: wrap; gap: 12px; margin-bottom: 16px; }
+  .tiles:empty::before {
+    content: '参加すると、ここに参加者が入った順に並びます';
+    color: #9aa0b4; font-size: 13px; padding: 12px 0;
+  }
+  .tile {
+    width: 170px; min-height: 150px; background: #1e212b; border: 2px solid #2b3040;
+    border-radius: 14px; padding: 10px 12px; display: flex; flex-direction: column;
+    justify-content: space-between; gap: 4px; transition: box-shadow .12s, border-color .12s;
+  }
+  .tile.me { background: #212745; }
+  .tile.speaking {
+    border-color: #4cd98a;
+    box-shadow: 0 0 0 2px rgba(76,217,138,.55), 0 0 22px rgba(76,217,138,.75);
+  }
+  .tile .row { display: flex; justify-content: space-between; align-items: center; font-size: 18px; min-height: 24px; }
+  .tile .mic.off { color: #ff6b6b; }
+  .tile .rec { font-size: 11px; color: #ff6b6b; font-weight: 700; }
+  .tile .code {
+    font-size: 30px; font-weight: 800; letter-spacing: 3px; text-align: center;
+    font-family: ui-monospace, Menlo, Consolas, monospace;
+  }
+  .tile .name {
+    font-size: 12px; color: #9aa0b4; text-align: center; min-height: 16px;
+    white-space: nowrap; overflow: hidden; text-overflow: ellipsis;
+  }
+  .tile .vcl {
+    font-size: 12px; text-align: center; padding: 3px 6px; border-radius: 8px;
+    background: #14161c; color: #c8b6ff;
+  }
+  .tile .vcl.off { color: #9aa0b4; }
+  .tile .conn { font-size: 11px; color: #f5c04a; text-align: center; min-height: 14px; }
+  @media (max-width: 480px) {
+    .tile { width: calc(50% - 6px); }
+    .two { flex-direction: column; gap: 0; }
+  }
+
+  .meter { height: 8px; background: #14161c; border-radius: 4px; overflow: hidden; margin: 4px 0 14px; }
   #level { height: 100%; width: 0%; background: #4cd98a; transition: width .08s; }
-  .hint { font-size: 12px; color: #9aa0b4; line-height: 1.6; margin-top: 8px; }
-  .vc { margin-top: 18px; padding-top: 16px; border-top: 1px solid #343949; }
+  .hint { font-size: 12px; color: #9aa0b4; line-height: 1.6; margin-top: 6px; }
   .vc h2 { margin: 0 0 12px; font-size: 15px; }
+
+  .recitem { padding: 10px 0; border-top: 1px solid #343949; font-size: 13px; }
+  .recitem:first-child { border-top: 0; }
+  .recitem audio { width: 100%; margin: 6px 0; }
+  .recitem a { color: #7fa6ff; }
+
   #debug {
     font-size: 12px; color: #7f87a0; line-height: 1.7; margin-top: 12px;
-    padding: 10px; background: #14161c; border-radius: 8px; word-break: break-all;
+    padding: 10px; background: #1e212b; border-radius: 8px; word-break: break-all;
   }
 </style>
 </head>
 <body>
-<div class="card">
+<div class="wrap">
   <h1>🎙 Voice Chat</h1>
 
-  <label for="room">ルーム名（2人で同じにする。基本はそのままでOK）</label>
-  <input id="room" value="main" autocomplete="off" autocapitalize="off" autocorrect="off" spellcheck="false">
+  <div class="panel">
+    <div class="two">
+      <div>
+        <label for="room">ルーム名（同じ名前の人どうしが同じグループ。1グループ最大5人）</label>
+        <input id="room" value="main" autocomplete="off" autocapitalize="off" autocorrect="off" spellcheck="false">
+      </div>
+      <div>
+        <label for="name">表示名（任意・12文字まで）</label>
+        <input id="name" maxlength="12" autocomplete="off" placeholder="空欄でもOK">
+      </div>
+    </div>
+    <button id="join">参加する</button>
+  </div>
 
   <div id="status">未接続</div>
   <div id="rtt"></div>
 
-  <label>自分のマイク音量</label>
-  <div class="meter"><div id="level"></div></div>
+  <div id="tiles" class="tiles"></div>
 
-  <button id="join">参加する</button>
-  <button id="mute" class="sub" disabled>🎤 ミュート</button>
-  <button id="tap" class="sub" hidden>🔊 音が出ない場合はここをタップ</button>
-  <button id="leave" class="danger" disabled>退出</button>
+  <div class="panel">
+    <div class="btnrow">
+      <button id="mute" class="sub" disabled>🎤 ミュート</button>
+      <button id="rec" class="sub" disabled>⏺ 録音開始</button>
+      <button id="leave" class="danger" disabled>退出</button>
+    </div>
+    <button id="tap" class="sub" hidden>🔊 音が出ない場合はここをタップ</button>
+    <label>自分のマイク音量</label>
+    <div class="meter"><div id="level"></div></div>
+    <div class="hint" id="recHint">録音は、通話相手にも伝えてから使ってください。録音中は、全員の画面に「REC」と表示されます。</div>
+    <div class="hint">イヤホンやヘッドホンの使用をおすすめします（スピーカーだとエコーが出ます）。</div>
+  </div>
 
-  <div class="vc">
+  <div class="panel vc">
     <h2>🎭 ボイスチェンジャー</h2>
     <button id="vcToggle" class="sub" disabled>ボイスチェンジャー：OFF</button>
 
@@ -88,17 +158,20 @@
 
     <label class="chk"><input type="checkbox" id="robot">ロボット効果</label>
 
-    <div class="hint" id="vcMsg">参加すると使えるようになります。変換後の声が相手に届きます（自分には聞こえません）。</div>
+    <div class="hint" id="vcMsg">参加すると使えるようになります。変換後の声が全員に届きます（自分には聞こえません）。</div>
   </div>
 
-  <div class="hint">イヤホンやヘッドホンの使用をおすすめします（スピーカーだとエコーが出ます）。</div>
+  <div class="panel" id="recPanel" hidden>
+    <h2 style="margin:0 0 8px;font-size:15px;">🎧 録音したファイル</h2>
+    <div id="recList"></div>
+  </div>
+
   <div id="debug">診断：未参加</div>
-  <audio id="remote" autoplay playsinline></audio>
+  <div id="audios"></div>
 </div>
 
 <script>
 // ===== 設定 =====
-// ★ここをGASの /exec のURLに書き換える
 const GAS_URL = 'https://script.google.com/macros/s/AKfycbwkeBMqXJmloEmgz3tT3LgYUlxDBdKRYrZixDGaCFJEZ2V_E4vGJiZ7JzURrTkJFZTy/exec';
 
 const ICE_CONFIG = {
@@ -111,14 +184,16 @@ const ICE_CONFIG = {
   bundlePolicy: 'max-bundle'
 };
 
-// ボイスチェンジャーのプリセット（semi = 半音の数、robot = ロボット効果）
+// ボイスチェンジャーのプリセット（semi = 半音の数、robot = ロボット効果、label = タイルに出す名前）
 const PRESETS = {
-  low:    { semi: -4, robot: false },
-  devil:  { semi: -8, robot: false },
-  high:   { semi: 4,  robot: false },
-  helium: { semi: 8,  robot: false },
-  robot:  { semi: 0,  robot: true  }
+  low:    { semi: -4, robot: false, label: '低い声' },
+  devil:  { semi: -8, robot: false, label: '悪魔' },
+  high:   { semi: 4,  robot: false, label: '高い声' },
+  helium: { semi: 8,  robot: false, label: 'ヘリウム' },
+  robot:  { semi: 0,  robot: true,  label: 'ロボット' }
 };
+
+const SPEAK_TH = 0.05; // これ以上の音量で「話している」と判定
 
 // ===== ユーティリティ =====
 const $ = function (id) { return document.getElementById(id); };
@@ -143,34 +218,45 @@ function setStatus(text, cls) {
 }
 
 function pad2(n) { return (n < 10 ? '0' : '') + n; }
-function setDebug(others, err) {
+
+function setDebug(count, err) {
   const d = new Date();
   const t = pad2(d.getHours()) + ':' + pad2(d.getMinutes()) + ':' + pad2(d.getSeconds());
-  let s = '診断：ルーム「' + room + '」 / 自分のID ' + myId +
-          ' / サーバー上の他の参加者 ' + (others == null ? '-' : others) + '人 / 最終確認 ' + t;
+  let s = '診断：ルーム「' + room + '」 / 自分のコード ' + myId +
+          ' / サーバー上の参加者 ' + (count == null ? '-' : count) + '人 / 最終確認 ' + t;
   if (err) s += ' / エラー：' + err;
   $('debug').textContent = s;
 }
 
+// 4文字の参加コード（紛らわしい 0 O 1 I は使わない）
+function newCode() {
+  const chars = 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789';
+  let s = '';
+  for (let i = 0; i < 4; i++) s += chars.charAt(Math.floor(Math.random() * chars.length));
+  return s;
+}
+
 // ===== 状態 =====
-// IDは読み込みのたびに新しく作る（タブの複製などで同じIDになるのを防ぐ）
-const myId = Math.random().toString(36).slice(2, 10);
+const myId = newCode();
 let room = 'main';
 let localStream = null;
-let pc = null;
-let peerId = null;
-let role = null;        // 'caller'（発信側）or 'callee'（受信側）
 let running = false;
-let retryTimer = null;
-let statsTimer = null;
-let levelTimer = null;
-let audioCtx = null;
 let muted = false;
+let audioCtx = null;
+let levelTimer = null;
+let statsTimer = null;
+let bcTimer = null;
+
+const peers = new Map();   // 相手のコード -> 接続情報
+const tiles = new Map();   // コード -> タイルのDOM
+let orderKey = '';
+const selfSpeak = { until: 0, on: false };
 
 // ボイスチェンジャー関連
-let vcReady = false;    // 使える状態か
-let vcOn = false;       // ONかどうか
+let vcReady = false;
+let vcOn = false;
 let micSrc = null;
+let localAnalyser = null;
 let shifter = null;
 let ringGain = null;
 let oscGain = null;
@@ -178,6 +264,17 @@ let osc = null;
 let outGain = null;
 let procDest = null;
 let procTrack = null;
+
+// 録音関連
+let recMix = null;
+let recDest = null;
+let rawRecGain = null;
+let procRecGain = null;
+let recorder = null;
+let recChunks = [];
+let recording = false;
+let recStart = 0;
+let recTimer = null;
 
 // ===== ボイスチェンジャー（ピッチ変換の処理本体）=====
 // この関数の中身は AudioWorklet（音声専用スレッド）として動く。
@@ -257,24 +354,42 @@ function applyMute() {
   if (procTrack) procTrack.enabled = !muted;
 }
 
-// マイク音量メーター＋ボイスチェンジャーの回路を作る
+// 録音に入れる自分の声（変換あり／なし／ミュート）を切り替える
+function updateRecGains() {
+  if (rawRecGain) rawRecGain.gain.value = (!vcOn && !muted) ? 1 : 0;
+  if (procRecGain) procRecGain.gain.value = (vcOn && !muted) ? 1 : 0;
+}
+
+// 今のボイスチェンジャーの状態を表す文字（タイルに表示）
+function vcLabel() {
+  if (!vcOn) return '素の声';
+  const sel = $('preset').value;
+  if (PRESETS[sel]) return PRESETS[sel].label;
+  const semi = parseInt($('semi').value, 10);
+  let s = 'カスタム';
+  if (semi !== 0) s += ' ' + (semi > 0 ? '+' : '') + semi;
+  if ($('robot').checked) s += ' ロボット';
+  return s;
+}
+
+// 音声処理の回路を作る（音量検出・録音用ミキサー・ボイスチェンジャー）
 async function setupAudio() {
   micSrc = audioCtx.createMediaStreamSource(localStream);
 
-  // 音量メーター
+  // 自分の音量検出と、録音用ミキサー
   try {
-    const an = audioCtx.createAnalyser();
-    an.fftSize = 256;
-    micSrc.connect(an);
-    const buf = new Uint8Array(an.fftSize);
-    levelTimer = setInterval(function () {
-      an.getByteTimeDomainData(buf);
-      let max = 0;
-      for (let i = 0; i < buf.length; i++) {
-        max = Math.max(max, Math.abs(buf[i] - 128));
-      }
-      $('level').style.width = Math.min(100, (max / 128) * 200) + '%';
-    }, 80);
+    localAnalyser = audioCtx.createAnalyser();
+    localAnalyser.fftSize = 256;
+    micSrc.connect(localAnalyser);
+
+    recMix = audioCtx.createGain();
+    recMix.gain.value = 0.9;
+    recDest = audioCtx.createMediaStreamDestination();
+    recMix.connect(recDest);
+
+    rawRecGain = audioCtx.createGain();
+    micSrc.connect(rawRecGain);
+    rawRecGain.connect(recMix);
   } catch (e) {}
 
   // ボイスチェンジャー
@@ -317,10 +432,17 @@ async function setupAudio() {
     ringGain.connect(outGain);
     outGain.connect(procDest);
 
+    // 録音にも、変換後の声を入れられるようにする
+    if (recMix) {
+      procRecGain = audioCtx.createGain();
+      outGain.connect(procRecGain);
+      procRecGain.connect(recMix);
+    }
+
     procTrack = procDest.stream.getAudioTracks()[0];
     vcReady = true;
     $('vcToggle').disabled = false;
-    $('vcMsg').textContent = 'ONにすると、変換後の声が相手に届きます（自分には聞こえません）。';
+    $('vcMsg').textContent = 'ONにすると、変換後の声が全員に届きます（自分には聞こえません）。';
     applyVoiceParams();
   } catch (e) {
     vcReady = false;
@@ -328,6 +450,7 @@ async function setupAudio() {
     $('vcMsg').textContent = 'この端末・ブラウザではボイスチェンジャーが使えません（' +
       (e && e.message ? e.message : e) + '）';
   }
+  updateRecGains();
 }
 
 function applyVoiceParams() {
@@ -350,18 +473,20 @@ function applyPreset(name) {
   applyVoiceParams();
 }
 
-// 相手に送っているトラックを入れ替える（つなぎ直し不要）
+// 全員に送っているトラックを入れ替える（つなぎ直し不要）
 async function swapSendTrack() {
-  if (!pc) return;
   const t = sendTrack();
   if (!t) return;
-  const senders = pc.getSenders();
-  for (let i = 0; i < senders.length; i++) {
-    const s = senders[i];
-    if (s.track && s.track.kind === 'audio') {
-      try { await s.replaceTrack(t); } catch (e) {}
-    }
-  }
+  const jobs = [];
+  peers.forEach(function (peer) {
+    if (!peer.pc) return;
+    peer.pc.getSenders().forEach(function (s) {
+      if (s.track && s.track.kind === 'audio') {
+        jobs.push(s.replaceTrack(t).catch(function () {}));
+      }
+    });
+  });
+  await Promise.all(jobs);
 }
 
 async function toggleVoice() {
@@ -371,17 +496,19 @@ async function toggleVoice() {
   }
   vcOn = !vcOn;
   applyMute();
+  updateRecGains();
   const btn = $('vcToggle');
   btn.textContent = 'ボイスチェンジャー：' + (vcOn ? 'ON' : 'OFF');
   btn.className = vcOn ? 'on' : 'sub';
   await swapSendTrack();
+  scheduleBroadcast();
 }
 
 function resetVoiceState() {
-  clearInterval(levelTimer);
   if (procTrack) { try { procTrack.stop(); } catch (e) {} }
   if (osc) { try { osc.stop(); } catch (e) {} }
   micSrc = null;
+  localAnalyser = null;
   shifter = null;
   ringGain = null;
   oscGain = null;
@@ -389,12 +516,16 @@ function resetVoiceState() {
   outGain = null;
   procDest = null;
   procTrack = null;
+  recMix = null;
+  recDest = null;
+  rawRecGain = null;
+  procRecGain = null;
   vcReady = false;
   vcOn = false;
   $('vcToggle').disabled = true;
   $('vcToggle').textContent = 'ボイスチェンジャー：OFF';
   $('vcToggle').className = 'sub';
-  $('vcMsg').textContent = '参加すると使えるようになります。変換後の声が相手に届きます（自分には聞こえません）。';
+  $('vcMsg').textContent = '参加すると使えるようになります。変換後の声が全員に届きます（自分には聞こえません）。';
 }
 
 function releaseAudio() {
@@ -406,51 +537,320 @@ function releaseAudio() {
   $('level').style.width = '0%';
 }
 
-// ===== PeerConnection =====
-function closePc() {
-  clearTimeout(retryTimer);
-  clearInterval(statsTimer);
-  $('rtt').textContent = '';
-  if (pc) {
-    pc.onconnectionstatechange = null;
-    pc.ontrack = null;
-    try { pc.close(); } catch (e) {}
-    pc = null;
+// ===== 参加者のタイル =====
+function ensureTile(id) {
+  let t = tiles.get(id);
+  if (t) return t;
+  const el = document.createElement('div');
+  el.className = 'tile' + (id === myId ? ' me' : '');
+
+  const top = document.createElement('div');
+  top.className = 'row';
+  const mic = document.createElement('span');
+  mic.className = 'mic';
+  mic.textContent = '🎤';
+  const rec = document.createElement('span');
+  rec.className = 'rec';
+  rec.textContent = '🔴 REC';
+  rec.hidden = true;
+  top.appendChild(mic);
+  top.appendChild(rec);
+
+  const code = document.createElement('div');
+  code.className = 'code';
+  const name = document.createElement('div');
+  name.className = 'name';
+  const vcl = document.createElement('div');
+  vcl.className = 'vcl off';
+  const conn = document.createElement('div');
+  conn.className = 'conn';
+
+  el.appendChild(top);
+  el.appendChild(code);
+  el.appendChild(name);
+  el.appendChild(vcl);
+  el.appendChild(conn);
+
+  t = { el: el, mic: mic, rec: rec, code: code, name: name, vcl: vcl, conn: conn };
+  tiles.set(id, t);
+  $('tiles').appendChild(el);
+  return t;
+}
+
+function myStatus() {
+  return {
+    name: $('name').value.trim().slice(0, 12),
+    muted: muted,
+    vc: vcLabel(),
+    rec: recording
+  };
+}
+
+function updateTile(id) {
+  const t = ensureTile(id);
+  const isMe = id === myId;
+  let st;
+  if (isMe) {
+    st = myStatus();
+  } else {
+    const peer = peers.get(id);
+    st = peer ? peer.status : {};
+  }
+
+  t.code.textContent = id;
+  const nm = st.name || '';
+  if (isMe) {
+    t.name.textContent = nm ? nm + '（あなた）' : 'あなた';
+  } else {
+    t.name.textContent = nm || '\u00a0';
+  }
+
+  const m = !!st.muted;
+  t.mic.textContent = m ? '🔇' : '🎤';
+  t.mic.className = 'mic' + (m ? ' off' : '');
+  t.rec.hidden = !st.rec;
+
+  const vc = st.vc || '';
+  if (!vc) {
+    t.vcl.textContent = '…';
+    t.vcl.className = 'vcl off';
+  } else if (vc === '素の声') {
+    t.vcl.textContent = '🎙 素の声';
+    t.vcl.className = 'vcl off';
+  } else {
+    t.vcl.textContent = '🎭 ' + vc;
+    t.vcl.className = 'vcl';
+  }
+
+  let conn = '';
+  if (!isMe) {
+    const peer = peers.get(id);
+    if (!peer || peer.state === 'connecting') conn = '接続中…';
+    else if (peer.state === 'unstable') conn = '接続が不安定';
+    else if (peer.state === 'failed') conn = '再接続中…';
+  }
+  t.conn.textContent = conn || '\u00a0';
+}
+
+// 参加者の並び（入った順）をそろえる
+function setOrder(members) {
+  const ids = members.map(function (m) { return m.id; });
+  ids.forEach(function (id) { ensureTile(id); });
+  const key = ids.join(',');
+  if (key !== orderKey) {
+    orderKey = key;
+    ids.forEach(function (id) { $('tiles').appendChild(tiles.get(id).el); });
+  }
+  ids.forEach(function (id) { updateTile(id); });
+}
+
+function markSpeaking(id, active, now, st) {
+  if (active) st.until = now + 350;
+  const on = now < st.until;
+  if (on !== st.on) {
+    st.on = on;
+    const t = tiles.get(id);
+    if (t) t.el.classList.toggle('speaking', on);
   }
 }
 
-function newPc() {
-  closePc();
-  const p = new RTCPeerConnection(ICE_CONFIG);
-  pc = p;
-  // 今の状態（ボイチェンON/OFF）に合ったトラックを送る
-  p.addTrack(sendTrack(), localStream);
+const levelBuf = new Uint8Array(256);
+function levelOf(an) {
+  an.getByteTimeDomainData(levelBuf);
+  let max = 0;
+  for (let i = 0; i < levelBuf.length; i++) {
+    const v = Math.abs(levelBuf[i] - 128);
+    if (v > max) max = v;
+  }
+  return max / 128;
+}
 
-  p.ontrack = function (e) {
-    const el = $('remote');
-    el.srcObject = e.streams[0] || new MediaStream([e.track]);
-    // 受信バッファを最小にして遅延を減らす（対応ブラウザのみ）
-    try { e.receiver.jitterBufferTarget = 0; } catch (err) {}
-    try { e.receiver.playoutDelayHint = 0; } catch (err) {}
-    el.play().then(function () { $('tap').hidden = true; })
-      .catch(function () { $('tap').hidden = false; });
+// 80msごとに、自分と相手の音量を調べて、話している人のタイルを光らせる
+function tick() {
+  const now = performance.now();
+  if (localAnalyser) {
+    const lv = levelOf(localAnalyser);
+    $('level').style.width = Math.min(100, lv * 200) + '%';
+    markSpeaking(myId, !muted && lv > SPEAK_TH, now, selfSpeak);
+  }
+  peers.forEach(function (peer) {
+    if (!peer.analyser) return;
+    markSpeaking(peer.id, levelOf(peer.analyser) > SPEAK_TH, now, peer.speak);
+  });
+}
+
+// ===== 状態の共有（ミュート・ボイチェン・録音中などを相手に伝える）=====
+function sendStatusTo(peer) {
+  if (peer.dc && peer.dc.readyState === 'open') {
+    try { peer.dc.send(JSON.stringify(myStatus())); } catch (e) {}
+  }
+}
+
+function scheduleBroadcast() {
+  if (!running) return;
+  updateTile(myId);
+  clearTimeout(bcTimer);
+  bcTimer = setTimeout(function () {
+    peers.forEach(sendStatusTo);
+  }, 120);
+}
+
+function onStatus(peer, s) {
+  peer.status = {
+    name: String(s.name || '').slice(0, 12),
+    muted: !!s.muted,
+    vc: String(s.vc || '').slice(0, 24),
+    rec: !!s.rec
   };
+  updateTile(peer.id);
+}
+
+// ===== 参加者ごとの接続 =====
+function makePeer(id, joined) {
+  const peer = {
+    id: id,
+    joined: joined,
+    pc: null,
+    dc: null,
+    role: null,          // 'caller'（自分から発信）or 'callee'（相手から受ける）
+    attempt: 0,
+    busy: false,
+    state: 'connecting', // connecting / connected / unstable / failed
+    stateSince: Date.now(),
+    missingSince: 0,
+    stream: null,
+    audioEl: null,
+    src: null,
+    analyser: null,
+    recGain: null,
+    speak: { until: 0, on: false },
+    status: { name: '', muted: false, vc: '', rec: false }
+  };
+  peers.set(id, peer);
+  return peer;
+}
+
+function setPeerState(peer, state) {
+  peer.state = state;
+  peer.stateSince = Date.now();
+  updateTile(peer.id);
+  updateSummary();
+}
+
+function teardownPc(peer) {
+  if (peer.pc) {
+    peer.pc.onconnectionstatechange = null;
+    peer.pc.ontrack = null;
+    try { peer.pc.close(); } catch (e) {}
+  }
+  if (peer.dc) {
+    peer.dc.onopen = null;
+    peer.dc.onmessage = null;
+  }
+  peer.pc = null;
+  peer.dc = null;
+}
+
+function detachAnalysis(peer) {
+  try { if (peer.src) peer.src.disconnect(); } catch (e) {}
+  try { if (peer.recGain) peer.recGain.disconnect(); } catch (e) {}
+  peer.src = null;
+  peer.analyser = null;
+  peer.recGain = null;
+  peer.speak.until = 0;
+  peer.speak.on = false;
+  const t = tiles.get(peer.id);
+  if (t) t.el.classList.remove('speaking');
+}
+
+function createPc(peer) {
+  teardownPc(peer);
+  detachAnalysis(peer);
+  const p = new RTCPeerConnection(ICE_CONFIG);
+  peer.pc = p;
+  peer.state = 'connecting';
+  peer.stateSince = Date.now();
+  updateTile(peer.id);
+
+  // 今の状態（ボイチェンON/OFF）に合ったトラックを送る
+  const t = sendTrack();
+  if (t) p.addTrack(t, localStream);
+
+  // 状態共有用の通信路（両側で同じ設定にして作る）
+  const dc = p.createDataChannel('status', { negotiated: true, id: 1 });
+  peer.dc = dc;
+  dc.onopen = function () { sendStatusTo(peer); };
+  dc.onmessage = function (e) {
+    try { onStatus(peer, JSON.parse(e.data)); } catch (err) {}
+  };
+
+  p.ontrack = function (e) { attachRemote(peer, e); };
 
   p.onconnectionstatechange = function () {
-    if (pc !== p) return;
+    if (peer.pc !== p) return;
     const s = p.connectionState;
-    if (s === 'connected') {
-      clearTimeout(retryTimer);
-      setStatus('通話中', 'ok');
-      startStats();
-    } else if (s === 'disconnected') {
-      setStatus('接続が不安定です…', 'warn');
-    } else if (s === 'failed') {
-      setStatus('接続に失敗。再接続中…', 'warn');
-      if (role === 'caller') retryCall();
-    }
+    if (s === 'connected') setPeerState(peer, 'connected');
+    else if (s === 'disconnected') setPeerState(peer, 'unstable');
+    else if (s === 'failed') setPeerState(peer, 'failed');
   };
   return p;
+}
+
+// 相手の声を再生し、話者検出・録音の回路につなぐ
+function attachRemote(peer, e) {
+  const stream = e.streams[0] || new MediaStream([e.track]);
+  peer.stream = stream;
+
+  if (!peer.audioEl) {
+    const el = document.createElement('audio');
+    el.autoplay = true;
+    el.setAttribute('playsinline', '');
+    $('audios').appendChild(el);
+    peer.audioEl = el;
+  }
+  const el = peer.audioEl;
+  el.srcObject = stream;
+
+  // 受信バッファを最小にして遅延を減らす（対応ブラウザのみ）
+  try { e.receiver.jitterBufferTarget = 0; } catch (err) {}
+  try { e.receiver.playoutDelayHint = 0; } catch (err) {}
+
+  el.play().then(function () { $('tap').hidden = true; })
+    .catch(function () { $('tap').hidden = false; });
+
+  if (audioCtx && recMix) {
+    try {
+      detachAnalysis(peer);
+      peer.src = audioCtx.createMediaStreamSource(stream);
+      peer.analyser = audioCtx.createAnalyser();
+      peer.analyser.fftSize = 256;
+      peer.src.connect(peer.analyser);
+      peer.recGain = audioCtx.createGain();
+      peer.recGain.gain.value = 1;
+      peer.src.connect(peer.recGain);
+      peer.recGain.connect(recMix);
+    } catch (err) {}
+  }
+}
+
+function removePeer(id) {
+  const peer = peers.get(id);
+  if (!peer) return;
+  teardownPc(peer);
+  detachAnalysis(peer);
+  if (peer.audioEl) {
+    try { peer.audioEl.pause(); } catch (e) {}
+    peer.audioEl.srcObject = null;
+    peer.audioEl.remove();
+  }
+  peers.delete(id);
+  const t = tiles.get(id);
+  if (t) {
+    t.el.remove();
+    tiles.delete(id);
+  }
+  orderKey = '';
+  updateSummary();
 }
 
 // ICE候補の収集完了を待つ（最大2.5秒）。まとめて1回で送るので往復が少なくて済む
@@ -470,79 +870,125 @@ function waitIce(p) {
   });
 }
 
-async function makeOffer(target) {
-  role = 'caller';
-  peerId = target;
-  const p = newPc();
-  setStatus('相手に接続中…', 'warn');
-  await p.setLocalDescription(await p.createOffer());
-  await waitIce(p);
-  if (pc !== p) return;
-  await gs('send', room, target, myId, { type: 'offer', sdp: p.localDescription.sdp });
-  retryTimer = setTimeout(retryCall, 9000); // 9秒つながらなければやり直し
-}
-
-async function retryCall() {
-  if (!running) return;
+async function makeOffer(peer) {
+  if (peer.busy) return;
+  peer.busy = true;
   try {
-    const r = await gs('join', room, myId);
-    if (r.ok && r.others.length) {
-      await makeOffer(r.others[0]);
-    } else {
-      closePc();
-      role = null;
-      setStatus('相手の参加を待っています…', 'warn');
-    }
-  } catch (e) {}
+    peer.role = 'caller';
+    peer.attempt = (peer.attempt || 0) + 1;
+    const attempt = peer.attempt;
+    const p = createPc(peer);
+    await p.setLocalDescription(await p.createOffer());
+    await waitIce(p);
+    if (peer.pc !== p) return;
+    await gs('send', room, peer.id, myId, { type: 'offer', sdp: p.localDescription.sdp, n: attempt });
+  } finally {
+    peer.busy = false;
+  }
 }
 
 async function onMsg(item) {
   const from = item.from;
   const msg = item.msg;
   if (msg.type === 'offer') {
-    role = 'callee';
-    peerId = from;
-    const p = newPc();
-    setStatus('接続中…', 'warn');
+    let peer = peers.get(from);
+    if (!peer) peer = makePeer(from, Date.now());
+    peer.role = 'callee';
+    const p = createPc(peer);
     await p.setRemoteDescription({ type: 'offer', sdp: msg.sdp });
     await p.setLocalDescription(await p.createAnswer());
     await waitIce(p);
-    if (pc !== p) return;
-    await gs('send', room, from, myId, { type: 'answer', sdp: p.localDescription.sdp });
+    if (peer.pc !== p) return;
+    await gs('send', room, from, myId, { type: 'answer', sdp: p.localDescription.sdp, n: msg.n });
   } else if (msg.type === 'answer') {
-    if (pc && from === peerId && pc.signalingState === 'have-local-offer') {
-      await pc.setRemoteDescription({ type: 'answer', sdp: msg.sdp });
+    const peer = peers.get(from);
+    if (peer && peer.pc && peer.attempt === msg.n && peer.pc.signalingState === 'have-local-offer') {
+      await peer.pc.setRemoteDescription({ type: 'answer', sdp: msg.sdp });
     }
   }
 }
 
-// ===== ポーリング（接続の取り次ぎ＋生存確認）=====
+// a のほうが後に入ったかどうか
+function laterThan(a, b) {
+  if (a.joined !== b.joined) return a.joined > b.joined;
+  return a.id > b.id;
+}
+
+// サーバーの参加者一覧に合わせて、接続を作る・消す
+function syncMembers(members) {
+  const now = Date.now();
+  const me = members.find(function (m) { return m.id === myId; });
+  const seen = {};
+
+  members.forEach(function (m) {
+    seen[m.id] = true;
+    if (m.id === myId) return;
+    let peer = peers.get(m.id);
+    if (!peer) {
+      peer = makePeer(m.id, m.joined);
+      // 後から入った側が発信する（2人が同時に発信してぶつかるのを防ぐ）
+      if (me && laterThan(me, m)) {
+        makeOffer(peer).catch(function () {});
+      }
+    } else {
+      peer.joined = m.joined;
+    }
+    peer.missingSince = 0;
+  });
+
+  // 一覧から消えた人は、少し待ってから切る（一時的な名簿の欠けで切れないように）
+  Array.from(peers.keys()).forEach(function (id) {
+    if (seen[id]) return;
+    const peer = peers.get(id);
+    if (!peer.missingSince) peer.missingSince = now;
+    else if (now - peer.missingSince > 9000) removePeer(id);
+  });
+
+  // 発信側は、つながらない・切れた場合にやり直す
+  peers.forEach(function (peer) {
+    if (peer.role === 'caller' && !peer.busy && peer.state !== 'connected') {
+      if (peer.state === 'failed' || now - peer.stateSince > 12000) {
+        makeOffer(peer).catch(function () {});
+      }
+    }
+  });
+
+  setOrder(members);
+  updateSummary();
+  setDebug(members.length, null);
+}
+
+function updateSummary() {
+  if (!running) return;
+  const n = peers.size;
+  if (n === 0) {
+    setStatus('参加者を待っています（いまはあなただけ。2人以上で通話が始まります）', 'warn');
+    return;
+  }
+  let c = 0;
+  peers.forEach(function (p) { if (p.state === 'connected') c++; });
+  if (c === n) setStatus('通話中（' + (n + 1) + '人）', 'ok');
+  else setStatus('接続中… ' + c + '/' + n, 'warn');
+}
+
+// ===== ポーリング（接続の取り次ぎ＋参加者一覧の更新）=====
 async function loop() {
   while (running) {
+    let wait = 1000;
     try {
       const r = await gs('poll', room, myId);
-      setDebug(r.others, null);
-
-      // 相手がいるのに誰とも接続していなければ、こちらから接続しにいく
-      if (r.others > 0 && !pc && r.msgs.length === 0) {
-        const j = await gs('join', room, myId);
-        if (j.ok && j.others.length) await makeOffer(j.others[0]);
-      }
-
+      if (r.members) syncMembers(r.members);
       for (let i = 0; i < r.msgs.length; i++) {
         await onMsg(r.msgs[i]);
       }
-      // 相手が退出したら待機状態に戻す
-      if (r.others === 0 && pc && pc.connectionState !== 'new') {
-        closePc();
-        role = null;
-        setStatus('相手が退出しました。待機中…', 'warn');
-      }
+      let all = peers.size > 0;
+      peers.forEach(function (p) { if (p.state !== 'connected') all = false; });
+      if (peers.size === 0) wait = 1000;
+      else wait = all ? 2500 : 500;
     } catch (e) {
       setDebug(null, e && e.message ? e.message : String(e));
     }
-    const connected = pc && pc.connectionState === 'connected';
-    await sleep(connected ? 2000 : 300);
+    await sleep(wait);
   }
 }
 
@@ -550,19 +996,123 @@ async function loop() {
 function startStats() {
   clearInterval(statsTimer);
   statsTimer = setInterval(async function () {
-    if (!pc || pc.connectionState !== 'connected') return;
-    try {
-      const stats = await pc.getStats();
-      let rtt = null;
-      stats.forEach(function (r) {
-        if (r.type === 'candidate-pair' && r.state === 'succeeded' &&
-            r.currentRoundTripTime != null && (r.nominated || r.selected)) {
-          rtt = r.currentRoundTripTime * 1000;
-        }
-      });
-      if (rtt != null) $('rtt').textContent = '往復遅延 ' + Math.round(rtt) + ' ms';
-    } catch (e) {}
+    const rtts = [];
+    const jobs = [];
+    peers.forEach(function (peer) {
+      if (!peer.pc || peer.state !== 'connected') return;
+      jobs.push(
+        peer.pc.getStats().then(function (stats) {
+          stats.forEach(function (r) {
+            if (r.type === 'candidate-pair' && r.state === 'succeeded' &&
+                r.currentRoundTripTime != null && (r.nominated || r.selected)) {
+              rtts.push(r.currentRoundTripTime * 1000);
+            }
+          });
+        }).catch(function () {})
+      );
+    });
+    await Promise.all(jobs);
+    if (rtts.length) {
+      let sum = 0;
+      let max = 0;
+      rtts.forEach(function (v) { sum += v; if (v > max) max = v; });
+      $('rtt').textContent = '往復遅延 平均 ' + Math.round(sum / rtts.length) + ' ms / 最大 ' + Math.round(max) + ' ms';
+    } else {
+      $('rtt').textContent = '';
+    }
   }, 1000);
+}
+
+// ===== 録音 =====
+function pickMime() {
+  const list = ['audio/webm;codecs=opus', 'audio/webm', 'audio/mp4', 'audio/ogg;codecs=opus'];
+  for (let i = 0; i < list.length; i++) {
+    if (window.MediaRecorder && MediaRecorder.isTypeSupported && MediaRecorder.isTypeSupported(list[i])) {
+      return list[i];
+    }
+  }
+  return '';
+}
+
+function startRecording() {
+  if (!recDest || !window.MediaRecorder) {
+    $('recHint').textContent = 'この端末・ブラウザでは録音できません。';
+    return;
+  }
+  recChunks = [];
+  const mime = pickMime();
+  try {
+    recorder = mime ? new MediaRecorder(recDest.stream, { mimeType: mime }) : new MediaRecorder(recDest.stream);
+  } catch (e) {
+    $('recHint').textContent = '録音を開始できませんでした（' + (e && e.message ? e.message : e) + '）';
+    recorder = null;
+    return;
+  }
+  recorder.ondataavailable = function (e) {
+    if (e.data && e.data.size) recChunks.push(e.data);
+  };
+  recorder.onstop = finishRecording;
+  recorder.start(1000);
+  recording = true;
+  recStart = Date.now();
+  $('rec').className = 'recording';
+  $('rec').textContent = '⏹ 録音停止 00:00';
+  recTimer = setInterval(function () {
+    const s = Math.floor((Date.now() - recStart) / 1000);
+    $('rec').textContent = '⏹ 録音停止 ' + pad2(Math.floor(s / 60)) + ':' + pad2(s % 60);
+  }, 500);
+  scheduleBroadcast();
+}
+
+function stopRecording() {
+  return new Promise(function (resolve) {
+    if (!recorder || recorder.state === 'inactive') {
+      resolve();
+      return;
+    }
+    recorder.addEventListener('stop', function () { resolve(); }, { once: true });
+    try { recorder.stop(); } catch (e) { resolve(); }
+    setTimeout(resolve, 3000);
+  });
+}
+
+function finishRecording() {
+  recording = false;
+  clearInterval(recTimer);
+  recTimer = null;
+  $('rec').className = 'sub';
+  $('rec').textContent = '⏺ 録音開始';
+  const type = (recorder && recorder.mimeType) || 'audio/webm';
+  recorder = null;
+  scheduleBroadcast();
+  if (!recChunks.length) return;
+
+  const blob = new Blob(recChunks, { type: type });
+  recChunks = [];
+  const ext = type.indexOf('mp4') >= 0 ? 'm4a' : (type.indexOf('ogg') >= 0 ? 'ogg' : 'webm');
+  const url = URL.createObjectURL(blob);
+  const d = new Date();
+  const stamp = d.getFullYear() + pad2(d.getMonth() + 1) + pad2(d.getDate()) + '-' +
+                pad2(d.getHours()) + pad2(d.getMinutes()) + pad2(d.getSeconds());
+  const fname = 'voicechat-' + stamp + '.' + ext;
+
+  const box = document.createElement('div');
+  box.className = 'recitem';
+  const title = document.createElement('div');
+  title.textContent = fname + '（' + (blob.size / 1024 / 1024).toFixed(1) + ' MB）';
+  const au = document.createElement('audio');
+  au.controls = true;
+  au.src = url;
+  const a = document.createElement('a');
+  a.href = url;
+  a.download = fname;
+  a.textContent = '⬇ ダウンロード';
+  box.appendChild(title);
+  box.appendChild(au);
+  box.appendChild(a);
+  const list = $('recList');
+  list.insertBefore(box, list.firstChild);
+  $('recPanel').hidden = false;
 }
 
 // ===== 開始 / 終了 =====
@@ -572,11 +1122,13 @@ async function start() {
   $('room').value = room;
   $('join').disabled = true;
   $('room').disabled = true;
+  $('name').disabled = true;
 
   if (GAS_URL.indexOf('ここにデプロイID') !== -1) {
     setStatus('GAS_URL が未設定です（index.html の先頭を書き換えてください）', 'err');
     $('join').disabled = false;
     $('room').disabled = false;
+    $('name').disabled = false;
     return;
   }
 
@@ -605,13 +1157,14 @@ async function start() {
     releaseAudio();
     $('join').disabled = false;
     $('room').disabled = false;
+    $('name').disabled = false;
     return;
   }
 
   if (audioCtx) {
     await setupAudio();
   } else {
-    $('vcMsg').textContent = 'この端末ではボイスチェンジャーが使えません（AudioContext非対応）';
+    $('vcMsg').textContent = 'この端末ではボイスチェンジャー・録音・話者表示が使えません（AudioContext非対応）';
   }
 
   muted = false;
@@ -627,28 +1180,40 @@ async function start() {
     await stop();
     return;
   }
-  if (!r.ok) {
-    setStatus('このルームは満員です（2人まで）', 'err');
+  if (!r || !r.ok) {
+    const code = r && r.error;
+    if (code === 'room_full') setStatus('このルームは満員です（1グループ最大5人）', 'err');
+    else if (code === 'url_full') setStatus('このURLの上限（10人）に達しています', 'err');
+    else setStatus('サーバーエラー：' + (code || '不明'), 'err');
     await stop();
     return;
   }
 
   running = true;
   $('mute').disabled = false;
+  $('rec').disabled = false;
   $('leave').disabled = false;
-  setDebug(r.others.length, null);
-  loop();
 
-  if (r.others.length) {
-    await makeOffer(r.others[0]);
-  } else {
-    setStatus('相手の参加を待っています…', 'warn');
-  }
+  levelTimer = setInterval(tick, 80);
+  startStats();
+  syncMembers(r.members);
+  loop();
 }
 
 async function stop() {
+  const wasRunning = running;
   running = false;
-  closePc();
+  if (recording) await stopRecording();
+  clearInterval(levelTimer);
+  clearInterval(statsTimer);
+  clearTimeout(bcTimer);
+  statsTimer = null;
+  Array.from(peers.keys()).forEach(removePeer);
+  tiles.forEach(function (t) { t.el.remove(); });
+  tiles.clear();
+  orderKey = '';
+  selfSpeak.until = 0;
+  selfSpeak.on = false;
   if (localStream) {
     localStream.getTracks().forEach(function (t) { t.stop(); });
     localStream = null;
@@ -656,41 +1221,68 @@ async function stop() {
   releaseAudio();
   try { await gs('leave', room, myId); } catch (e) {}
   muted = false;
+  $('rtt').textContent = '';
   $('tap').hidden = true;
   $('join').disabled = false;
   $('room').disabled = false;
+  $('name').disabled = false;
   $('mute').disabled = true;
   $('mute').textContent = '🎤 ミュート';
+  $('rec').disabled = true;
   $('leave').disabled = true;
-  if ($('status').className !== 'err') setStatus('未接続');
+  if (wasRunning || $('status').className !== 'err') {
+    if ($('status').className !== 'err') setStatus('未接続');
+  }
 }
 
 // ===== ボタン =====
 $('join').onclick = start;
 $('leave').onclick = stop;
+
 $('mute').onclick = function () {
   if (!localStream) return;
   muted = !muted;
   applyMute();
+  updateRecGains();
   $('mute').textContent = muted ? '🔇 ミュート解除' : '🎤 ミュート';
+  scheduleBroadcast();
 };
+
+$('rec').onclick = function () {
+  if (recording) stopRecording();
+  else startRecording();
+};
+
 $('tap').onclick = function () {
-  $('remote').play().then(function () { $('tap').hidden = true; });
+  peers.forEach(function (peer) {
+    if (peer.audioEl) peer.audioEl.play().catch(function () {});
+  });
+  $('tap').hidden = true;
 };
 
 $('vcToggle').onclick = toggleVoice;
 $('preset').onchange = function () {
   applyPreset($('preset').value);
+  scheduleBroadcast();
 };
 $('semi').oninput = function () {
   $('preset').value = 'custom';
   applyVoiceParams();
+  scheduleBroadcast();
 };
 $('robot').onchange = function () {
   $('preset').value = 'custom';
   applyVoiceParams();
+  scheduleBroadcast();
 };
+$('name').oninput = scheduleBroadcast;
+
 applyPreset('low');
+
+// URLの末尾に #ルーム名 があれば、ルーム名に入れる
+if (location.hash.length > 1) {
+  try { $('room').value = decodeURIComponent(location.hash.slice(1)).toLowerCase(); } catch (e) {}
+}
 
 window.addEventListener('pagehide', function () {
   if (running) {
