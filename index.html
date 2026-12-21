@@ -17,15 +17,19 @@
   }
   h1 { margin: 0 0 16px; font-size: 20px; }
   label { font-size: 12px; color: #9aa0b4; }
-  input {
+  input, select {
     width: 100%; padding: 10px 12px; margin: 4px 0 16px; border-radius: 8px;
     border: 1px solid #343949; background: #14161c; color: #e8eaf0; font-size: 16px;
   }
+  input[type=range] { padding: 0; margin: 8px 0 16px; accent-color: #3b6cf6; }
+  input[type=checkbox] { width: auto; margin: 0 8px 0 0; transform: scale(1.3); }
+  label.chk { display: flex; align-items: center; font-size: 14px; color: #e8eaf0; margin-bottom: 8px; }
   button {
     width: 100%; padding: 14px; margin-bottom: 10px; border: 0; border-radius: 10px;
     font-size: 16px; font-weight: 600; cursor: pointer; color: #fff; background: #3b6cf6;
   }
   button.sub { background: #343949; }
+  button.on { background: #8a4df0; }
   button.danger { background: #d64550; }
   button:disabled { opacity: .4; cursor: default; }
   #status {
@@ -39,6 +43,12 @@
   .meter { height: 8px; background: #14161c; border-radius: 4px; overflow: hidden; margin-bottom: 16px; }
   #level { height: 100%; width: 0%; background: #4cd98a; transition: width .08s; }
   .hint { font-size: 12px; color: #9aa0b4; line-height: 1.6; margin-top: 8px; }
+  .vc { margin-top: 18px; padding-top: 16px; border-top: 1px solid #343949; }
+  .vc h2 { margin: 0 0 12px; font-size: 15px; }
+  #debug {
+    font-size: 12px; color: #7f87a0; line-height: 1.7; margin-top: 12px;
+    padding: 10px; background: #14161c; border-radius: 8px; word-break: break-all;
+  }
 </style>
 </head>
 <body>
@@ -46,7 +56,7 @@
   <h1>🎙 Voice Chat</h1>
 
   <label for="room">ルーム名（2人で同じにする。基本はそのままでOK）</label>
-  <input id="room" value="main" autocomplete="off">
+  <input id="room" value="main" autocomplete="off" autocapitalize="off" autocorrect="off" spellcheck="false">
 
   <div id="status">未接続</div>
   <div id="rtt"></div>
@@ -59,14 +69,37 @@
   <button id="tap" class="sub" hidden>🔊 音が出ない場合はここをタップ</button>
   <button id="leave" class="danger" disabled>退出</button>
 
+  <div class="vc">
+    <h2>🎭 ボイスチェンジャー</h2>
+    <button id="vcToggle" class="sub" disabled>ボイスチェンジャー：OFF</button>
+
+    <label for="preset">プリセット</label>
+    <select id="preset">
+      <option value="low">低い声</option>
+      <option value="devil">悪魔（さらに低い）</option>
+      <option value="high">高い声</option>
+      <option value="helium">ヘリウム（かなり高い）</option>
+      <option value="robot">ロボット</option>
+      <option value="custom">カスタム</option>
+    </select>
+
+    <label>ピッチ：<span id="semiLabel">-4 半音</span></label>
+    <input type="range" id="semi" min="-12" max="12" step="1" value="-4">
+
+    <label class="chk"><input type="checkbox" id="robot">ロボット効果</label>
+
+    <div class="hint" id="vcMsg">参加すると使えるようになります。変換後の声が相手に届きます（自分には聞こえません）。</div>
+  </div>
+
   <div class="hint">イヤホンやヘッドホンの使用をおすすめします（スピーカーだとエコーが出ます）。</div>
+  <div id="debug">診断：未参加</div>
   <audio id="remote" autoplay playsinline></audio>
 </div>
 
 <script>
 // ===== 設定 =====
 // ★ここをGASの /exec のURLに書き換える
-const GAS_URL = 'https://script.google.com/macros/s/AKfycbw580I8r5V0P9KCGNvvIFs1N0KJb_UqtM1VvdQhStX2a29H6OCRuSncLqCWuJc2Bstt/exec';
+const GAS_URL = 'https://script.google.com/macros/s/ここにデプロイIDを入れる/exec';
 
 const ICE_CONFIG = {
   iceServers: [
@@ -76,6 +109,15 @@ const ICE_CONFIG = {
     // { urls: 'turn:example.com:3478', username: 'user', credential: 'pass' }
   ],
   bundlePolicy: 'max-bundle'
+};
+
+// ボイスチェンジャーのプリセット（semi = 半音の数、robot = ロボット効果）
+const PRESETS = {
+  low:    { semi: -4, robot: false },
+  devil:  { semi: -8, robot: false },
+  high:   { semi: 4,  robot: false },
+  helium: { semi: 8,  robot: false },
+  robot:  { semi: 0,  robot: true  }
 };
 
 // ===== ユーティリティ =====
@@ -100,12 +142,19 @@ function setStatus(text, cls) {
   el.className = cls || '';
 }
 
-// ===== 状態 =====
-let myId = sessionStorage.getItem('vc_id');
-if (!myId) {
-  myId = Math.random().toString(36).slice(2, 10);
-  sessionStorage.setItem('vc_id', myId);
+function pad2(n) { return (n < 10 ? '0' : '') + n; }
+function setDebug(others, err) {
+  const d = new Date();
+  const t = pad2(d.getHours()) + ':' + pad2(d.getMinutes()) + ':' + pad2(d.getSeconds());
+  let s = '診断：ルーム「' + room + '」 / 自分のID ' + myId +
+          ' / サーバー上の他の参加者 ' + (others == null ? '-' : others) + '人 / 最終確認 ' + t;
+  if (err) s += ' / エラー：' + err;
+  $('debug').textContent = s;
 }
+
+// ===== 状態 =====
+// IDは読み込みのたびに新しく作る（タブの複製などで同じIDになるのを防ぐ）
+const myId = Math.random().toString(36).slice(2, 10);
 let room = 'main';
 let localStream = null;
 let pc = null;
@@ -116,6 +165,246 @@ let retryTimer = null;
 let statsTimer = null;
 let levelTimer = null;
 let audioCtx = null;
+let muted = false;
+
+// ボイスチェンジャー関連
+let vcReady = false;    // 使える状態か
+let vcOn = false;       // ONかどうか
+let micSrc = null;
+let shifter = null;
+let ringGain = null;
+let oscGain = null;
+let osc = null;
+let outGain = null;
+let procDest = null;
+let procTrack = null;
+
+// ===== ボイスチェンジャー（ピッチ変換の処理本体）=====
+// この関数の中身は AudioWorklet（音声専用スレッド）として動く。
+// 2つの読み出し位置を持つ遅延線で、声の高さだけを変える（低遅延型）。
+function workletMain() {
+  class PitchShifter extends AudioWorkletProcessor {
+    static get parameterDescriptors() {
+      return [{ name: 'ratio', defaultValue: 1, minValue: 0.25, maxValue: 4, automationRate: 'k-rate' }];
+    }
+    constructor() {
+      super();
+      this.W = Math.round(sampleRate * 0.03); // 窓の長さ（約30ms）
+      this.size = 1 << Math.ceil(Math.log2(this.W * 2 + 8));
+      this.mask = this.size - 1;
+      this.buf = new Float32Array(this.size);
+      this.w = 0;
+      this.phase = 0;
+    }
+    process(inputs, outputs, parameters) {
+      const input = inputs[0];
+      const output = outputs[0];
+      if (!output || !output[0]) return true;
+      const out = output[0];
+      const inp = input && input[0];
+      const n = out.length;
+      const buf = this.buf;
+      const mask = this.mask;
+      const W = this.W;
+      const ratio = parameters.ratio[0];
+      const bypass = Math.abs(ratio - 1) < 0.001;
+      const inc = Math.abs(ratio - 1) / W;
+      const up = ratio > 1;
+      for (let i = 0; i < n; i++) {
+        const x = inp ? inp[i] : 0;
+        buf[this.w] = x;
+        if (bypass) {
+          out[i] = x;
+        } else {
+          let sum = 0;
+          for (let k = 0; k < 2; k++) {
+            let p = this.phase + k * 0.5;
+            if (p >= 1) p -= 1;
+            const d = (up ? (1 - p) : p) * W + 1;
+            const pos = this.w - d;
+            const i0 = Math.floor(pos);
+            const frac = pos - i0;
+            const a = buf[i0 & mask];
+            const b = buf[(i0 + 1) & mask];
+            const g = 0.5 - 0.5 * Math.cos(2 * Math.PI * p);
+            sum += (a + (b - a) * frac) * g;
+          }
+          out[i] = sum;
+          this.phase += inc;
+          if (this.phase >= 1) this.phase -= 1;
+        }
+        this.w = (this.w + 1) & mask;
+      }
+      return true;
+    }
+  }
+  registerProcessor('pitch-shifter', PitchShifter);
+}
+
+function rawTrack() {
+  return localStream ? localStream.getAudioTracks()[0] : null;
+}
+
+// 今、相手に送るべきトラック（ONなら変換後、OFFなら元のマイク）
+function sendTrack() {
+  return (vcOn && procTrack) ? procTrack : rawTrack();
+}
+
+function applyMute() {
+  if (localStream) {
+    localStream.getAudioTracks().forEach(function (t) { t.enabled = !muted; });
+  }
+  if (procTrack) procTrack.enabled = !muted;
+}
+
+// マイク音量メーター＋ボイスチェンジャーの回路を作る
+async function setupAudio() {
+  micSrc = audioCtx.createMediaStreamSource(localStream);
+
+  // 音量メーター
+  try {
+    const an = audioCtx.createAnalyser();
+    an.fftSize = 256;
+    micSrc.connect(an);
+    const buf = new Uint8Array(an.fftSize);
+    levelTimer = setInterval(function () {
+      an.getByteTimeDomainData(buf);
+      let max = 0;
+      for (let i = 0; i < buf.length; i++) {
+        max = Math.max(max, Math.abs(buf[i] - 128));
+      }
+      $('level').style.width = Math.min(100, (max / 128) * 200) + '%';
+    }, 80);
+  } catch (e) {}
+
+  // ボイスチェンジャー
+  try {
+    if (!audioCtx.audioWorklet || !audioCtx.createMediaStreamDestination) {
+      throw new Error('unsupported');
+    }
+    const url = URL.createObjectURL(
+      new Blob(['(' + workletMain.toString() + ')()'], { type: 'application/javascript' })
+    );
+    await audioCtx.audioWorklet.addModule(url);
+    URL.revokeObjectURL(url);
+
+    shifter = new AudioWorkletNode(audioCtx, 'pitch-shifter', {
+      numberOfInputs: 1,
+      numberOfOutputs: 1,
+      outputChannelCount: [1],
+      channelCount: 1,
+      channelCountMode: 'explicit'
+    });
+
+    // ロボット効果（リングモジュレーション）：音声に低い周波数の波を掛け合わせる
+    ringGain = audioCtx.createGain();
+    ringGain.gain.value = 1;
+    osc = audioCtx.createOscillator();
+    osc.type = 'sine';
+    osc.frequency.value = 50;
+    oscGain = audioCtx.createGain();
+    oscGain.gain.value = 0;
+    osc.connect(oscGain);
+    oscGain.connect(ringGain.gain);
+    osc.start();
+
+    outGain = audioCtx.createGain();
+    outGain.gain.value = 1;
+    procDest = audioCtx.createMediaStreamDestination();
+
+    micSrc.connect(shifter);
+    shifter.connect(ringGain);
+    ringGain.connect(outGain);
+    outGain.connect(procDest);
+
+    procTrack = procDest.stream.getAudioTracks()[0];
+    vcReady = true;
+    $('vcToggle').disabled = false;
+    $('vcMsg').textContent = 'ONにすると、変換後の声が相手に届きます（自分には聞こえません）。';
+    applyVoiceParams();
+  } catch (e) {
+    vcReady = false;
+    $('vcToggle').disabled = true;
+    $('vcMsg').textContent = 'この端末・ブラウザではボイスチェンジャーが使えません（' +
+      (e && e.message ? e.message : e) + '）';
+  }
+}
+
+function applyVoiceParams() {
+  const semi = parseFloat($('semi').value);
+  const robot = $('robot').checked;
+  $('semiLabel').textContent = (semi > 0 ? '+' : '') + semi + ' 半音';
+  if (!shifter || !audioCtx) return;
+  const ratio = Math.pow(2, semi / 12);
+  shifter.parameters.get('ratio').setTargetAtTime(ratio, audioCtx.currentTime, 0.02);
+  ringGain.gain.value = robot ? 0 : 1;
+  oscGain.gain.value = robot ? 1 : 0;
+  outGain.gain.value = robot ? 1.5 : 1;
+}
+
+function applyPreset(name) {
+  const p = PRESETS[name];
+  if (!p) return;
+  $('semi').value = p.semi;
+  $('robot').checked = p.robot;
+  applyVoiceParams();
+}
+
+// 相手に送っているトラックを入れ替える（つなぎ直し不要）
+async function swapSendTrack() {
+  if (!pc) return;
+  const t = sendTrack();
+  if (!t) return;
+  const senders = pc.getSenders();
+  for (let i = 0; i < senders.length; i++) {
+    const s = senders[i];
+    if (s.track && s.track.kind === 'audio') {
+      try { await s.replaceTrack(t); } catch (e) {}
+    }
+  }
+}
+
+async function toggleVoice() {
+  if (!vcReady) return;
+  if (audioCtx && audioCtx.state === 'suspended') {
+    try { await audioCtx.resume(); } catch (e) {}
+  }
+  vcOn = !vcOn;
+  applyMute();
+  const btn = $('vcToggle');
+  btn.textContent = 'ボイスチェンジャー：' + (vcOn ? 'ON' : 'OFF');
+  btn.className = vcOn ? 'on' : 'sub';
+  await swapSendTrack();
+}
+
+function resetVoiceState() {
+  clearInterval(levelTimer);
+  if (procTrack) { try { procTrack.stop(); } catch (e) {} }
+  if (osc) { try { osc.stop(); } catch (e) {} }
+  micSrc = null;
+  shifter = null;
+  ringGain = null;
+  oscGain = null;
+  osc = null;
+  outGain = null;
+  procDest = null;
+  procTrack = null;
+  vcReady = false;
+  vcOn = false;
+  $('vcToggle').disabled = true;
+  $('vcToggle').textContent = 'ボイスチェンジャー：OFF';
+  $('vcToggle').className = 'sub';
+  $('vcMsg').textContent = '参加すると使えるようになります。変換後の声が相手に届きます（自分には聞こえません）。';
+}
+
+function releaseAudio() {
+  resetVoiceState();
+  if (audioCtx) {
+    try { audioCtx.close(); } catch (e) {}
+    audioCtx = null;
+  }
+  $('level').style.width = '0%';
+}
 
 // ===== PeerConnection =====
 function closePc() {
@@ -134,7 +423,8 @@ function newPc() {
   closePc();
   const p = new RTCPeerConnection(ICE_CONFIG);
   pc = p;
-  localStream.getTracks().forEach(function (t) { p.addTrack(t, localStream); });
+  // 今の状態（ボイチェンON/OFF）に合ったトラックを送る
+  p.addTrack(sendTrack(), localStream);
 
   p.ontrack = function (e) {
     const el = $('remote');
@@ -231,6 +521,14 @@ async function loop() {
   while (running) {
     try {
       const r = await gs('poll', room, myId);
+      setDebug(r.others, null);
+
+      // 相手がいるのに誰とも接続していなければ、こちらから接続しにいく
+      if (r.others > 0 && !pc && r.msgs.length === 0) {
+        const j = await gs('join', room, myId);
+        if (j.ok && j.others.length) await makeOffer(j.others[0]);
+      }
+
       for (let i = 0; i < r.msgs.length; i++) {
         await onMsg(r.msgs[i]);
       }
@@ -241,7 +539,7 @@ async function loop() {
         setStatus('相手が退出しました。待機中…', 'warn');
       }
     } catch (e) {
-      // 一時的なエラーは無視して続行
+      setDebug(null, e && e.message ? e.message : String(e));
     }
     const connected = pc && pc.connectionState === 'connected';
     await sleep(connected ? 2000 : 300);
@@ -267,29 +565,11 @@ function startStats() {
   }, 1000);
 }
 
-// ===== マイク音量メーター =====
-function setupMeter() {
-  try {
-    audioCtx = new (window.AudioContext || window.webkitAudioContext)();
-    const src = audioCtx.createMediaStreamSource(localStream);
-    const an = audioCtx.createAnalyser();
-    an.fftSize = 256;
-    src.connect(an);
-    const buf = new Uint8Array(an.fftSize);
-    levelTimer = setInterval(function () {
-      an.getByteTimeDomainData(buf);
-      let max = 0;
-      for (let i = 0; i < buf.length; i++) {
-        max = Math.max(max, Math.abs(buf[i] - 128));
-      }
-      $('level').style.width = Math.min(100, (max / 128) * 200) + '%';
-    }, 80);
-  } catch (e) {}
-}
-
 // ===== 開始 / 終了 =====
 async function start() {
-  room = ($('room').value || 'main').trim();
+  // 大文字小文字・前後の空白の違いで別の部屋にならないよう、そろえる
+  room = ($('room').value || 'main').trim().toLowerCase();
+  $('room').value = room;
   $('join').disabled = true;
   $('room').disabled = true;
 
@@ -298,6 +578,14 @@ async function start() {
     $('join').disabled = false;
     $('room').disabled = false;
     return;
+  }
+
+  // iPadなどでは、ボタンを押した直後に作らないと音声処理が止まったままになる
+  try {
+    audioCtx = new (window.AudioContext || window.webkitAudioContext)({ latencyHint: 'interactive' });
+    audioCtx.resume();
+  } catch (e) {
+    audioCtx = null;
   }
 
   try {
@@ -314,19 +602,28 @@ async function start() {
     });
   } catch (e) {
     setStatus('マイクが使えません（' + e.name + '）', 'err');
+    releaseAudio();
     $('join').disabled = false;
     $('room').disabled = false;
     return;
   }
 
-  setupMeter();
+  if (audioCtx) {
+    await setupAudio();
+  } else {
+    $('vcMsg').textContent = 'この端末ではボイスチェンジャーが使えません（AudioContext非対応）';
+  }
+
+  muted = false;
   setStatus('サーバーに接続中…', 'warn');
+  setDebug(null, null);
 
   let r;
   try {
     r = await gs('join', room, myId);
   } catch (e) {
     setStatus('サーバーに接続できません（GAS_URLとデプロイ設定を確認）', 'err');
+    setDebug(null, e && e.message ? e.message : String(e));
     await stop();
     return;
   }
@@ -339,6 +636,7 @@ async function start() {
   running = true;
   $('mute').disabled = false;
   $('leave').disabled = false;
+  setDebug(r.others.length, null);
   loop();
 
   if (r.others.length) {
@@ -350,18 +648,14 @@ async function start() {
 
 async function stop() {
   running = false;
-  clearInterval(levelTimer);
   closePc();
   if (localStream) {
     localStream.getTracks().forEach(function (t) { t.stop(); });
     localStream = null;
   }
-  if (audioCtx) {
-    try { audioCtx.close(); } catch (e) {}
-    audioCtx = null;
-  }
+  releaseAudio();
   try { await gs('leave', room, myId); } catch (e) {}
-  $('level').style.width = '0%';
+  muted = false;
   $('tap').hidden = true;
   $('join').disabled = false;
   $('room').disabled = false;
@@ -375,14 +669,29 @@ async function stop() {
 $('join').onclick = start;
 $('leave').onclick = stop;
 $('mute').onclick = function () {
-  const t = localStream && localStream.getAudioTracks()[0];
-  if (!t) return;
-  t.enabled = !t.enabled;
-  $('mute').textContent = t.enabled ? '🎤 ミュート' : '🔇 ミュート解除';
+  if (!localStream) return;
+  muted = !muted;
+  applyMute();
+  $('mute').textContent = muted ? '🔇 ミュート解除' : '🎤 ミュート';
 };
 $('tap').onclick = function () {
   $('remote').play().then(function () { $('tap').hidden = true; });
 };
+
+$('vcToggle').onclick = toggleVoice;
+$('preset').onchange = function () {
+  applyPreset($('preset').value);
+};
+$('semi').oninput = function () {
+  $('preset').value = 'custom';
+  applyVoiceParams();
+};
+$('robot').onchange = function () {
+  $('preset').value = 'custom';
+  applyVoiceParams();
+};
+applyPreset('low');
+
 window.addEventListener('pagehide', function () {
   if (running) {
     try {
