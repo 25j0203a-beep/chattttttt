@@ -12,10 +12,10 @@
     font-family: -apple-system, BlinkMacSystemFont, "Hiragino Sans", "Noto Sans JP", sans-serif;
     padding: 16px;
   }
-  .wrap { max-width: 960px; margin: 0 auto; }
+  .wrap { max-width: 1180px; margin: 0 auto; }
   h1 { margin: 0 0 16px; font-size: 20px; }
   .panel {
-    background: #1e212b; border-radius: 16px; padding: 18px 20px; margin-bottom: 14px;
+    background: #1e212b; border-radius: 16px; padding: 18px 20px;
     box-shadow: 0 8px 30px rgba(0,0,0,.3);
   }
   label { font-size: 12px; color: #9aa0b4; }
@@ -40,6 +40,28 @@
   .two { display: flex; gap: 12px; }
   .two > div { flex: 1; }
 
+  /* 全体のレイアウト：広い画面では右にチャット、狭い画面では参加者の下にチャット */
+  .layout {
+    display: grid; gap: 14px;
+    grid-template-columns: minmax(0, 1fr);
+    grid-template-areas: "join" "status" "tiles" "chat" "ctrl" "vc" "rec" "dbg";
+  }
+  @media (min-width: 900px) {
+    .layout {
+      grid-template-columns: minmax(0, 1fr) 340px;
+      grid-template-areas:
+        "join chat" "status chat" "tiles chat" "ctrl chat" "vc chat" "rec chat" "dbg chat";
+    }
+  }
+  .a-join { grid-area: join; }
+  .a-status { grid-area: status; }
+  .a-tiles { grid-area: tiles; }
+  .a-chat { grid-area: chat; align-self: start; position: sticky; top: 12px; }
+  .a-ctrl { grid-area: ctrl; }
+  .a-vc { grid-area: vc; }
+  .a-rec { grid-area: rec; }
+  .a-dbg { grid-area: dbg; }
+
   #status {
     padding: 12px; border-radius: 8px; background: #1e212b; margin-bottom: 8px;
     text-align: center; font-size: 15px;
@@ -47,16 +69,17 @@
   #status.ok { color: #4cd98a; }
   #status.warn { color: #f5c04a; }
   #status.err { color: #ff6b6b; }
-  #rtt { text-align: center; font-size: 13px; color: #9aa0b4; margin-bottom: 12px; min-height: 18px; }
+  #rtt { text-align: center; font-size: 13px; color: #9aa0b4; min-height: 18px; }
 
   /* 参加者のタイル */
-  .tiles { display: flex; flex-wrap: wrap; gap: 12px; margin-bottom: 16px; }
+  .tiles { display: flex; flex-wrap: wrap; gap: 12px; align-content: flex-start; }
   .tiles:empty::before {
     content: '参加すると、ここに参加者が入った順に並びます';
     color: #9aa0b4; font-size: 13px; padding: 12px 0;
   }
   .tile {
-    width: 170px; min-height: 150px; background: #1e212b; border: 2px solid #2b3040;
+    position: relative; overflow: hidden;
+    width: 170px; min-height: 170px; background: #1e212b; border: 2px solid #2b3040;
     border-radius: 14px; padding: 10px 12px; display: flex; flex-direction: column;
     justify-content: space-between; gap: 4px; transition: box-shadow .12s, border-color .12s;
   }
@@ -82,9 +105,48 @@
   }
   .tile .vcl.off { color: #9aa0b4; }
   .tile .conn { font-size: 11px; color: #f5c04a; text-align: center; min-height: 14px; }
+  .tile .volrow { display: flex; align-items: center; gap: 4px; font-size: 12px; color: #9aa0b4; }
+  .tile .volrow input.vol { margin: 2px 0; padding: 0; flex: 1; min-width: 0; }
+  .tile .volrow .vlab { width: 38px; text-align: right; }
+  .stampfx {
+    position: absolute; left: 50%; top: 28%; font-size: 56px; pointer-events: none;
+    animation: stampUp 2.3s ease-out forwards;
+  }
+  @keyframes stampUp {
+    0%   { opacity: 0; transform: translate(-50%, 12px) scale(.5); }
+    15%  { opacity: 1; transform: translate(-50%, 0) scale(1.25); }
+    70%  { opacity: 1; transform: translate(-50%, -8px) scale(1); }
+    100% { opacity: 0; transform: translate(-50%, -52px) scale(1); }
+  }
   @media (max-width: 480px) {
     .tile { width: calc(50% - 6px); }
     .two { flex-direction: column; gap: 0; }
+  }
+
+  /* チャット */
+  .chat h2 { margin: 0 0 10px; font-size: 15px; }
+  #chatLog {
+    height: 300px; overflow-y: auto; background: #14161c; border-radius: 10px;
+    padding: 10px; margin-bottom: 10px; display: flex; flex-direction: column; gap: 8px;
+  }
+  @media (min-width: 900px) { #chatLog { height: 360px; } }
+  .msg { max-width: 92%; align-self: flex-start; }
+  .msg.mine { align-self: flex-end; }
+  .msg .meta { font-size: 11px; color: #7f87a0; margin-bottom: 2px; }
+  .msg.mine .meta { text-align: right; }
+  .msg .body {
+    background: #2b3040; padding: 7px 11px; border-radius: 12px; font-size: 14px;
+    line-height: 1.5; word-break: break-word; white-space: pre-wrap;
+  }
+  .msg.mine .body { background: #3b6cf6; }
+  .msg .body.big { background: transparent; font-size: 40px; padding: 0 4px; line-height: 1.2; }
+  .sys { align-self: center; font-size: 11px; color: #7f87a0; text-align: center; }
+  .chatrow { display: flex; gap: 8px; }
+  .chatrow input { margin: 0; flex: 1; min-width: 0; }
+  .chatrow button { width: 72px; margin: 0; padding: 10px; }
+  .stamps { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 10px; }
+  .stamps button {
+    width: auto; margin: 0; padding: 6px 10px; font-size: 22px; background: #2b3040; border-radius: 10px;
   }
 
   .meter { height: 8px; background: #14161c; border-radius: 4px; overflow: hidden; margin: 4px 0 14px; }
@@ -98,76 +160,96 @@
   .recitem a { color: #7fa6ff; }
 
   #debug {
-    font-size: 12px; color: #7f87a0; line-height: 1.7; margin-top: 12px;
+    font-size: 12px; color: #7f87a0; line-height: 1.7;
     padding: 10px; background: #1e212b; border-radius: 8px; word-break: break-all;
   }
 </style>
+<!-- MP3変換ライブラリ。読み込めない場合は、録音は従来の形式（webm/m4a）になります -->
+<script src="https://cdn.jsdelivr.net/npm/lamejs@1.2.1/lame.min.js"></script>
 </head>
 <body>
 <div class="wrap">
   <h1>🎙 Voice Chat</h1>
 
-  <div class="panel">
-    <div class="two">
-      <div>
-        <label for="room">ルーム名（同じ名前の人どうしが同じグループ。1グループ最大5人）</label>
-        <input id="room" value="main" autocomplete="off" autocapitalize="off" autocorrect="off" spellcheck="false">
+  <div class="layout">
+
+    <div class="panel a-join">
+      <div class="two">
+        <div>
+          <label for="room">ルーム名（同じ名前の人どうしが同じグループ。1グループ最大5人）</label>
+          <input id="room" value="main" autocomplete="off" autocapitalize="off" autocorrect="off" spellcheck="false">
+        </div>
+        <div>
+          <label for="name">表示名（任意・12文字まで）</label>
+          <input id="name" maxlength="12" autocomplete="off" placeholder="空欄でもOK">
+        </div>
       </div>
-      <div>
-        <label for="name">表示名（任意・12文字まで）</label>
-        <input id="name" maxlength="12" autocomplete="off" placeholder="空欄でもOK">
+      <button id="join">参加する</button>
+    </div>
+
+    <div class="a-status">
+      <div id="status">未接続</div>
+      <div id="rtt"></div>
+    </div>
+
+    <div id="tiles" class="tiles a-tiles"></div>
+
+    <div class="panel chat a-chat">
+      <h2>💬 チャット</h2>
+      <div id="chatLog"></div>
+      <div class="chatrow">
+        <input id="chatInput" maxlength="200" autocomplete="off" placeholder="メッセージを入力" disabled>
+        <button id="chatSend" disabled>送信</button>
       </div>
+      <div class="stamps" id="stamps"></div>
     </div>
-    <button id="join">参加する</button>
-  </div>
 
-  <div id="status">未接続</div>
-  <div id="rtt"></div>
-
-  <div id="tiles" class="tiles"></div>
-
-  <div class="panel">
-    <div class="btnrow">
-      <button id="mute" class="sub" disabled>🎤 ミュート</button>
-      <button id="rec" class="sub" disabled>⏺ 録音開始</button>
-      <button id="leave" class="danger" disabled>退出</button>
+    <div class="panel a-ctrl">
+      <div class="btnrow">
+        <button id="mute" class="sub" disabled>🎤 ミュート</button>
+        <button id="rec" class="sub" disabled>⏺ 録音開始</button>
+        <button id="leave" class="danger" disabled>退出</button>
+      </div>
+      <button id="tap" class="sub" hidden>🔊 音が出ない場合はここをタップ</button>
+      <label>自分のマイク音量</label>
+      <div class="meter"><div id="level"></div></div>
+      <div class="hint" id="recHint">録音は、通話相手にも伝えてから使ってください。録音中は、全員の画面に「REC」と表示されます。</div>
+      <div class="hint">イヤホンやヘッドホンの使用をおすすめします（スピーカーだとエコーが出ます）。</div>
     </div>
-    <button id="tap" class="sub" hidden>🔊 音が出ない場合はここをタップ</button>
-    <label>自分のマイク音量</label>
-    <div class="meter"><div id="level"></div></div>
-    <div class="hint" id="recHint">録音は、通話相手にも伝えてから使ってください。録音中は、全員の画面に「REC」と表示されます。</div>
-    <div class="hint">イヤホンやヘッドホンの使用をおすすめします（スピーカーだとエコーが出ます）。</div>
+
+    <div class="panel vc a-vc">
+      <h2>🎭 ボイスチェンジャー</h2>
+      <button id="vcToggle" class="sub" disabled>ボイスチェンジャー：OFF</button>
+
+      <label for="preset">プリセット</label>
+      <select id="preset">
+        <option value="low">低い声</option>
+        <option value="devil">悪魔（さらに低い）</option>
+        <option value="high">高い声</option>
+        <option value="helium">ヘリウム（かなり高い）</option>
+        <option value="robot">ロボット</option>
+        <option value="custom">カスタム</option>
+      </select>
+
+      <label>ピッチ：<span id="semiLabel">-4 半音</span></label>
+      <input type="range" id="semi" min="-12" max="12" step="1" value="-4">
+
+      <label class="chk"><input type="checkbox" id="robot">ロボット効果</label>
+
+      <div class="hint" id="vcMsg">参加すると使えるようになります。変換後の声が全員に届きます（自分には聞こえません）。</div>
+    </div>
+
+    <div class="panel a-rec" id="recPanel" hidden>
+      <h2 style="margin:0 0 8px;font-size:15px;">🎧 録音したファイル</h2>
+      <div id="recList"></div>
+    </div>
+
+    <div class="a-dbg">
+      <div id="debug">診断：未参加</div>
+      <div id="audios"></div>
+    </div>
+
   </div>
-
-  <div class="panel vc">
-    <h2>🎭 ボイスチェンジャー</h2>
-    <button id="vcToggle" class="sub" disabled>ボイスチェンジャー：OFF</button>
-
-    <label for="preset">プリセット</label>
-    <select id="preset">
-      <option value="low">低い声</option>
-      <option value="devil">悪魔（さらに低い）</option>
-      <option value="high">高い声</option>
-      <option value="helium">ヘリウム（かなり高い）</option>
-      <option value="robot">ロボット</option>
-      <option value="custom">カスタム</option>
-    </select>
-
-    <label>ピッチ：<span id="semiLabel">-4 半音</span></label>
-    <input type="range" id="semi" min="-12" max="12" step="1" value="-4">
-
-    <label class="chk"><input type="checkbox" id="robot">ロボット効果</label>
-
-    <div class="hint" id="vcMsg">参加すると使えるようになります。変換後の声が全員に届きます（自分には聞こえません）。</div>
-  </div>
-
-  <div class="panel" id="recPanel" hidden>
-    <h2 style="margin:0 0 8px;font-size:15px;">🎧 録音したファイル</h2>
-    <div id="recList"></div>
-  </div>
-
-  <div id="debug">診断：未参加</div>
-  <div id="audios"></div>
 </div>
 
 <script>
@@ -193,7 +275,12 @@ const PRESETS = {
   robot:  { semi: 0,  robot: true,  label: 'ロボット' }
 };
 
-const SPEAK_TH = 0.05; // これ以上の音量で「話している」と判定
+// スタンプ
+const STAMPS = ['👍', '👏', '😂', '❤️', '🎉', '😮', '🙏', '🔥', '😭', '👋'];
+
+const SPEAK_TH = 0.05;                   // これ以上の音量で「話している」と判定
+const MP3_RATES = [32000, 44100, 48000]; // MP3に変換できるサンプルレート
+const MP3_KBPS = 96;
 
 // ===== ユーティリティ =====
 const $ = function (id) { return document.getElementById(id); };
@@ -218,6 +305,10 @@ function setStatus(text, cls) {
 }
 
 function pad2(n) { return (n < 10 ? '0' : '') + n; }
+function hhmm() {
+  const d = new Date();
+  return pad2(d.getHours()) + ':' + pad2(d.getMinutes());
+}
 
 function setDebug(count, err) {
   const d = new Date();
@@ -246,9 +337,11 @@ let audioCtx = null;
 let levelTimer = null;
 let statsTimer = null;
 let bcTimer = null;
+let synced = false;
 
 const peers = new Map();   // 相手のコード -> 接続情報
 const tiles = new Map();   // コード -> タイルのDOM
+const volMap = {};         // コード -> 音量（1 = 100%）
 let orderKey = '';
 const selfSpeak = { until: 0, on: false };
 
@@ -273,12 +366,20 @@ let procRecGain = null;
 let recorder = null;
 let recChunks = [];
 let recording = false;
+let recStopping = false;
+let recKind = '';        // 'mp3' or 'media'
 let recStart = 0;
 let recTimer = null;
 
-// ===== ボイスチェンジャー（ピッチ変換の処理本体）=====
-// この関数の中身は AudioWorklet（音声専用スレッド）として動く。
-// 2つの読み出し位置を持つ遅延線で、声の高さだけを変える（低遅延型）。
+// MP3録音関連
+let capNode = null;
+let capZero = null;
+let capWaiter = null;
+let mp3Enc = null;
+let mp3Chunks = [];
+
+// ===== AudioWorklet（音声専用スレッドで動く処理）=====
+// ボイスチェンジャー：2つの読み出し位置を持つ遅延線で、声の高さだけを変える（低遅延型）
 function workletMain() {
   class PitchShifter extends AudioWorkletProcessor {
     static get parameterDescriptors() {
@@ -338,6 +439,43 @@ function workletMain() {
   registerProcessor('pitch-shifter', PitchShifter);
 }
 
+// MP3録音用：音声データ（PCM）を受け取って、メインのプログラムに渡す
+function captureMain() {
+  class PcmCapture extends AudioWorkletProcessor {
+    constructor() {
+      super();
+      this.on = false;
+      this.buf = new Float32Array(2048);
+      this.n = 0;
+      this.port.onmessage = (e) => {
+        if (e.data) {
+          this.on = true;
+          this.n = 0;
+        } else {
+          if (this.on && this.n > 0) this.port.postMessage(this.buf.slice(0, this.n));
+          this.n = 0;
+          this.on = false;
+          this.port.postMessage({ end: true });
+        }
+      };
+    }
+    process(inputs) {
+      if (!this.on) return true;
+      const ch = inputs[0] && inputs[0][0];
+      if (!ch) return true;
+      for (let i = 0; i < ch.length; i++) {
+        this.buf[this.n++] = ch[i];
+        if (this.n === this.buf.length) {
+          this.port.postMessage(this.buf.slice(0));
+          this.n = 0;
+        }
+      }
+      return true;
+    }
+  }
+  registerProcessor('pcm-capture', PcmCapture);
+}
+
 function rawTrack() {
   return localStream ? localStream.getAudioTracks()[0] : null;
 }
@@ -372,7 +510,7 @@ function vcLabel() {
   return s;
 }
 
-// 音声処理の回路を作る（音量検出・録音用ミキサー・ボイスチェンジャー）
+// 音声処理の回路を作る（音量検出・録音用ミキサー・MP3取り込み・ボイスチェンジャー）
 async function setupAudio() {
   micSrc = audioCtx.createMediaStreamSource(localStream);
 
@@ -392,63 +530,98 @@ async function setupAudio() {
     rawRecGain.connect(recMix);
   } catch (e) {}
 
-  // ボイスチェンジャー
+  // AudioWorklet（ボイチェン・MP3録音）の読み込み
+  let workletOk = false;
+  let workletErr = '';
   try {
-    if (!audioCtx.audioWorklet || !audioCtx.createMediaStreamDestination) {
-      throw new Error('unsupported');
-    }
-    const url = URL.createObjectURL(
-      new Blob(['(' + workletMain.toString() + ')()'], { type: 'application/javascript' })
-    );
+    if (!audioCtx.audioWorklet) throw new Error('AudioWorklet非対応');
+    const url = URL.createObjectURL(new Blob(
+      ['(' + workletMain.toString() + ')();(' + captureMain.toString() + ')();'],
+      { type: 'application/javascript' }
+    ));
     await audioCtx.audioWorklet.addModule(url);
     URL.revokeObjectURL(url);
-
-    shifter = new AudioWorkletNode(audioCtx, 'pitch-shifter', {
-      numberOfInputs: 1,
-      numberOfOutputs: 1,
-      outputChannelCount: [1],
-      channelCount: 1,
-      channelCountMode: 'explicit'
-    });
-
-    // ロボット効果（リングモジュレーション）：音声に低い周波数の波を掛け合わせる
-    ringGain = audioCtx.createGain();
-    ringGain.gain.value = 1;
-    osc = audioCtx.createOscillator();
-    osc.type = 'sine';
-    osc.frequency.value = 50;
-    oscGain = audioCtx.createGain();
-    oscGain.gain.value = 0;
-    osc.connect(oscGain);
-    oscGain.connect(ringGain.gain);
-    osc.start();
-
-    outGain = audioCtx.createGain();
-    outGain.gain.value = 1;
-    procDest = audioCtx.createMediaStreamDestination();
-
-    micSrc.connect(shifter);
-    shifter.connect(ringGain);
-    ringGain.connect(outGain);
-    outGain.connect(procDest);
-
-    // 録音にも、変換後の声を入れられるようにする
-    if (recMix) {
-      procRecGain = audioCtx.createGain();
-      outGain.connect(procRecGain);
-      procRecGain.connect(recMix);
-    }
-
-    procTrack = procDest.stream.getAudioTracks()[0];
-    vcReady = true;
-    $('vcToggle').disabled = false;
-    $('vcMsg').textContent = 'ONにすると、変換後の声が全員に届きます（自分には聞こえません）。';
-    applyVoiceParams();
+    workletOk = true;
   } catch (e) {
+    workletErr = e && e.message ? e.message : String(e);
+  }
+
+  // MP3録音用の取り込み口
+  if (workletOk && recMix) {
+    try {
+      capNode = new AudioWorkletNode(audioCtx, 'pcm-capture', {
+        numberOfInputs: 1,
+        numberOfOutputs: 1,
+        outputChannelCount: [1],
+        channelCount: 1,
+        channelCountMode: 'explicit'
+      });
+      capNode.port.onmessage = onPcm;
+      capZero = audioCtx.createGain();
+      capZero.gain.value = 0; // 音は出さず、処理だけ動かす
+      recMix.connect(capNode);
+      capNode.connect(capZero);
+      capZero.connect(audioCtx.destination);
+    } catch (e) {
+      capNode = null;
+    }
+  }
+
+  // ボイスチェンジャー
+  if (workletOk && audioCtx.createMediaStreamDestination) {
+    try {
+      shifter = new AudioWorkletNode(audioCtx, 'pitch-shifter', {
+        numberOfInputs: 1,
+        numberOfOutputs: 1,
+        outputChannelCount: [1],
+        channelCount: 1,
+        channelCountMode: 'explicit'
+      });
+
+      // ロボット効果（リングモジュレーション）：音声に低い周波数の波を掛け合わせる
+      ringGain = audioCtx.createGain();
+      ringGain.gain.value = 1;
+      osc = audioCtx.createOscillator();
+      osc.type = 'sine';
+      osc.frequency.value = 50;
+      oscGain = audioCtx.createGain();
+      oscGain.gain.value = 0;
+      osc.connect(oscGain);
+      oscGain.connect(ringGain.gain);
+      osc.start();
+
+      outGain = audioCtx.createGain();
+      outGain.gain.value = 1;
+      procDest = audioCtx.createMediaStreamDestination();
+
+      micSrc.connect(shifter);
+      shifter.connect(ringGain);
+      ringGain.connect(outGain);
+      outGain.connect(procDest);
+
+      // 録音にも、変換後の声を入れられるようにする
+      if (recMix) {
+        procRecGain = audioCtx.createGain();
+        outGain.connect(procRecGain);
+        procRecGain.connect(recMix);
+      }
+
+      procTrack = procDest.stream.getAudioTracks()[0];
+      vcReady = true;
+      $('vcToggle').disabled = false;
+      $('vcMsg').textContent = 'ONにすると、変換後の声が全員に届きます（自分には聞こえません）。';
+      applyVoiceParams();
+    } catch (e) {
+      vcReady = false;
+      $('vcToggle').disabled = true;
+      $('vcMsg').textContent = 'この端末・ブラウザではボイスチェンジャーが使えません（' +
+        (e && e.message ? e.message : e) + '）';
+    }
+  } else {
     vcReady = false;
     $('vcToggle').disabled = true;
     $('vcMsg').textContent = 'この端末・ブラウザではボイスチェンジャーが使えません（' +
-      (e && e.message ? e.message : e) + '）';
+      (workletErr || 'unsupported') + '）';
   }
   updateRecGains();
 }
@@ -507,6 +680,7 @@ async function toggleVoice() {
 function resetVoiceState() {
   if (procTrack) { try { procTrack.stop(); } catch (e) {} }
   if (osc) { try { osc.stop(); } catch (e) {} }
+  if (capNode) { try { capNode.port.onmessage = null; } catch (e) {} }
   micSrc = null;
   localAnalyser = null;
   shifter = null;
@@ -520,6 +694,8 @@ function resetVoiceState() {
   recDest = null;
   rawRecGain = null;
   procRecGain = null;
+  capNode = null;
+  capZero = null;
   vcReady = false;
   vcOn = false;
   $('vcToggle').disabled = true;
@@ -535,6 +711,128 @@ function releaseAudio() {
     audioCtx = null;
   }
   $('level').style.width = '0%';
+}
+
+// ===== 人別の音量 =====
+// 100%のときは今までと同じ再生。100%以外にしたときだけ、Web Audio経由で音量を変える
+function applyPeerVolume(peer) {
+  const v = peer.vol;
+  const el = peer.audioEl;
+  if (peer.playGain) {
+    const viaGraph = Math.abs(v - 1) > 0.01;
+    if (el) el.muted = viaGraph;
+    peer.playGain.gain.value = viaGraph ? v : 0;
+  } else if (el) {
+    try { el.volume = Math.min(1, v); } catch (e) {}
+    el.muted = (v === 0);
+  }
+}
+
+// ===== チャット・スタンプ =====
+function addChatRow(meta, body, mine, big) {
+  const box = $('chatLog');
+  const near = box.scrollHeight - box.scrollTop - box.clientHeight < 60;
+  const row = document.createElement('div');
+  row.className = 'msg' + (mine ? ' mine' : '');
+  const m = document.createElement('div');
+  m.className = 'meta';
+  m.textContent = meta + ' ・ ' + hhmm();
+  const b = document.createElement('div');
+  b.className = 'body' + (big ? ' big' : '');
+  b.textContent = body;
+  row.appendChild(m);
+  row.appendChild(b);
+  box.appendChild(row);
+  trimChat();
+  if (near || mine) box.scrollTop = box.scrollHeight;
+}
+
+function addSys(text) {
+  const box = $('chatLog');
+  const near = box.scrollHeight - box.scrollTop - box.clientHeight < 60;
+  const el = document.createElement('div');
+  el.className = 'sys';
+  el.textContent = text;
+  box.appendChild(el);
+  trimChat();
+  if (near) box.scrollTop = box.scrollHeight;
+}
+
+function trimChat() {
+  const box = $('chatLog');
+  while (box.children.length > 200) box.removeChild(box.firstChild);
+}
+
+function whoLabel(id, name) {
+  return name ? name + '（' + id + '）' : id;
+}
+
+function sendToAll(obj) {
+  const s = JSON.stringify(obj);
+  let n = 0;
+  peers.forEach(function (p) {
+    if (p.dc && p.dc.readyState === 'open') {
+      try { p.dc.send(s); n++; } catch (e) {}
+    }
+  });
+  return n;
+}
+
+function sendChat() {
+  if (!running) return;
+  const input = $('chatInput');
+  const text = input.value.trim().slice(0, 200);
+  if (!text) return;
+  input.value = '';
+  const name = $('name').value.trim().slice(0, 12);
+  const n = sendToAll({ t: 'chat', name: name, text: text });
+  addChatRow('あなた', text, true, false);
+  if (peers.size === 0) addSys('まだ誰もいないため、メッセージは届いていません');
+  else if (n < peers.size) addSys('接続中の相手には、まだ届いていません');
+}
+
+function sendStamp(emoji) {
+  if (!running) return;
+  const n = sendToAll({ t: 'stamp', e: emoji });
+  showStamp(myId, emoji);
+  addChatRow('あなた', emoji, true, true);
+  if (peers.size === 0) addSys('まだ誰もいないため、スタンプは届いていません');
+  else if (n < peers.size) addSys('接続中の相手には、まだ届いていません');
+}
+
+function showStamp(id, emoji) {
+  const t = tiles.get(id);
+  if (!t) return;
+  const s = document.createElement('div');
+  s.className = 'stampfx';
+  s.textContent = emoji;
+  t.el.appendChild(s);
+  setTimeout(function () { s.remove(); }, 2400);
+}
+
+function setChatEnabled(on) {
+  $('chatInput').disabled = !on;
+  $('chatSend').disabled = !on;
+  document.querySelectorAll('#stamps button').forEach(function (b) { b.disabled = !on; });
+}
+
+// 相手からの通信路のメッセージを処理する（状態・チャット・スタンプ）
+function handleDc(peer, raw) {
+  let d;
+  try { d = JSON.parse(raw); } catch (e) { return; }
+  if (!d || typeof d !== 'object') return;
+  if (d.t === 'chat') {
+    const text = String(d.text || '').slice(0, 200);
+    if (!text) return;
+    const nm = String(d.name || '').slice(0, 12) || peer.status.name || '';
+    addChatRow(whoLabel(peer.id, nm), text, false, false);
+  } else if (d.t === 'stamp') {
+    if (STAMPS.indexOf(d.e) < 0) return;
+    showStamp(peer.id, d.e);
+    addChatRow(whoLabel(peer.id, peer.status.name || ''), d.e, false, true);
+  } else {
+    onStatus(peer, d);
+  }
 }
 
 // ===== 参加者のタイル =====
@@ -571,6 +869,38 @@ function ensureTile(id) {
   el.appendChild(vcl);
   el.appendChild(conn);
 
+  // 自分以外には、音量スライダーを付ける
+  if (id !== myId) {
+    const vr = document.createElement('div');
+    vr.className = 'volrow';
+    const ic = document.createElement('span');
+    ic.textContent = '🔊';
+    const sl = document.createElement('input');
+    sl.type = 'range';
+    sl.className = 'vol';
+    sl.min = 0;
+    sl.max = 200;
+    sl.step = 5;
+    sl.value = Math.round((volMap[id] != null ? volMap[id] : 1) * 100);
+    const lb = document.createElement('span');
+    lb.className = 'vlab';
+    lb.textContent = sl.value + '%';
+    sl.oninput = function () {
+      const v = sl.value / 100;
+      volMap[id] = v;
+      lb.textContent = sl.value + '%';
+      const p = peers.get(id);
+      if (p) {
+        p.vol = v;
+        applyPeerVolume(p);
+      }
+    };
+    vr.appendChild(ic);
+    vr.appendChild(sl);
+    vr.appendChild(lb);
+    el.appendChild(vr);
+  }
+
   t = { el: el, mic: mic, rec: rec, code: code, name: name, vcl: vcl, conn: conn };
   tiles.set(id, t);
   $('tiles').appendChild(el);
@@ -579,6 +909,7 @@ function ensureTile(id) {
 
 function myStatus() {
   return {
+    t: 'st',
     name: $('name').value.trim().slice(0, 12),
     muted: muted,
     vc: vcLabel(),
@@ -723,6 +1054,8 @@ function makePeer(id, joined) {
     src: null,
     analyser: null,
     recGain: null,
+    playGain: null,
+    vol: volMap[id] != null ? volMap[id] : 1,
     speak: { until: 0, on: false },
     status: { name: '', muted: false, vc: '', rec: false }
   };
@@ -754,9 +1087,11 @@ function teardownPc(peer) {
 function detachAnalysis(peer) {
   try { if (peer.src) peer.src.disconnect(); } catch (e) {}
   try { if (peer.recGain) peer.recGain.disconnect(); } catch (e) {}
+  try { if (peer.playGain) peer.playGain.disconnect(); } catch (e) {}
   peer.src = null;
   peer.analyser = null;
   peer.recGain = null;
+  peer.playGain = null;
   peer.speak.until = 0;
   peer.speak.on = false;
   const t = tiles.get(peer.id);
@@ -776,13 +1111,11 @@ function createPc(peer) {
   const t = sendTrack();
   if (t) p.addTrack(t, localStream);
 
-  // 状態共有用の通信路（両側で同じ設定にして作る）
+  // 状態・チャット・スタンプ用の通信路（両側で同じ設定にして作る）
   const dc = p.createDataChannel('status', { negotiated: true, id: 1 });
   peer.dc = dc;
   dc.onopen = function () { sendStatusTo(peer); };
-  dc.onmessage = function (e) {
-    try { onStatus(peer, JSON.parse(e.data)); } catch (err) {}
-  };
+  dc.onmessage = function (e) { handleDc(peer, e.data); };
 
   p.ontrack = function (e) { attachRemote(peer, e); };
 
@@ -796,7 +1129,7 @@ function createPc(peer) {
   return p;
 }
 
-// 相手の声を再生し、話者検出・録音の回路につなぐ
+// 相手の声を再生し、話者検出・録音・音量調整の回路につなぐ
 function attachRemote(peer, e) {
   const stream = e.streams[0] || new MediaStream([e.track]);
   peer.stream = stream;
@@ -818,19 +1151,26 @@ function attachRemote(peer, e) {
   el.play().then(function () { $('tap').hidden = true; })
     .catch(function () { $('tap').hidden = false; });
 
-  if (audioCtx && recMix) {
+  detachAnalysis(peer);
+  if (audioCtx) {
     try {
-      detachAnalysis(peer);
       peer.src = audioCtx.createMediaStreamSource(stream);
       peer.analyser = audioCtx.createAnalyser();
       peer.analyser.fftSize = 256;
       peer.src.connect(peer.analyser);
-      peer.recGain = audioCtx.createGain();
-      peer.recGain.gain.value = 1;
-      peer.src.connect(peer.recGain);
-      peer.recGain.connect(recMix);
+      if (recMix) {
+        peer.recGain = audioCtx.createGain();
+        peer.recGain.gain.value = 1; // 録音は、音量スライダーの影響を受けない
+        peer.src.connect(peer.recGain);
+        peer.recGain.connect(recMix);
+      }
+      peer.playGain = audioCtx.createGain();
+      peer.playGain.gain.value = 0;
+      peer.src.connect(peer.playGain);
+      peer.playGain.connect(audioCtx.destination);
     } catch (err) {}
   }
+  applyPeerVolume(peer);
 }
 
 function removePeer(id) {
@@ -850,6 +1190,7 @@ function removePeer(id) {
     tiles.delete(id);
   }
   orderKey = '';
+  if (running) addSys(whoLabel(id, peer.status.name || '') + ' が退出しました');
   updateSummary();
 }
 
@@ -917,6 +1258,8 @@ function laterThan(a, b) {
 // サーバーの参加者一覧に合わせて、接続を作る・消す
 function syncMembers(members) {
   const now = Date.now();
+  const initial = !synced;
+  synced = true;
   const me = members.find(function (m) { return m.id === myId; });
   const seen = {};
 
@@ -926,6 +1269,7 @@ function syncMembers(members) {
     let peer = peers.get(m.id);
     if (!peer) {
       peer = makePeer(m.id, m.joined);
+      if (!initial) addSys(m.id + ' が参加しました');
       // 後から入った側が発信する（2人が同時に発信してぶつかるのを防ぐ）
       if (me && laterThan(me, m)) {
         makeOffer(peer).catch(function () {});
@@ -1024,6 +1368,30 @@ function startStats() {
 }
 
 // ===== 録音 =====
+// MP3用：受け取った音声データをMP3に変換していく
+function onPcm(e) {
+  const data = e.data;
+  if (data && data.end) {
+    if (capWaiter) {
+      const w = capWaiter;
+      capWaiter = null;
+      w();
+    }
+    return;
+  }
+  if (!mp3Enc || !data || !data.length) return;
+  const n = data.length;
+  const pcm = new Int16Array(n);
+  for (let i = 0; i < n; i++) {
+    let s = data[i];
+    if (s > 1) s = 1;
+    else if (s < -1) s = -1;
+    pcm[i] = s < 0 ? s * 0x8000 : s * 0x7FFF;
+  }
+  const out = mp3Enc.encodeBuffer(pcm);
+  if (out && out.length) mp3Chunks.push(new Uint8Array(out));
+}
+
 function pickMime() {
   const list = ['audio/webm;codecs=opus', 'audio/webm', 'audio/mp4', 'audio/ogg;codecs=opus'];
   for (let i = 0; i < list.length; i++) {
@@ -1034,7 +1402,37 @@ function pickMime() {
   return '';
 }
 
+function recUiStart() {
+  recording = true;
+  recStart = Date.now();
+  $('rec').className = 'recording';
+  $('rec').textContent = '⏹ 録音停止 00:00';
+  recTimer = setInterval(function () {
+    const s = Math.floor((Date.now() - recStart) / 1000);
+    $('rec').textContent = '⏹ 録音停止 ' + pad2(Math.floor(s / 60)) + ':' + pad2(s % 60);
+  }, 500);
+  scheduleBroadcast();
+}
+
 function startRecording() {
+  if (!recMix || recording || recStopping) return;
+
+  // MP3で録音できる場合
+  if (capNode && window.lamejs && audioCtx && MP3_RATES.indexOf(audioCtx.sampleRate) >= 0) {
+    try {
+      mp3Enc = new lamejs.Mp3Encoder(1, audioCtx.sampleRate, MP3_KBPS);
+      mp3Chunks = [];
+      recKind = 'mp3';
+      capNode.port.postMessage(true);
+      $('recHint').textContent = '録音中（形式：MP3）。自分の声と、聞こえている全員の声が入ります。';
+      recUiStart();
+      return;
+    } catch (e) {
+      mp3Enc = null;
+    }
+  }
+
+  // MP3にできない場合は、従来の形式（webm / m4a）で録音
   if (!recDest || !window.MediaRecorder) {
     $('recHint').textContent = 'この端末・ブラウザでは録音できません。';
     return;
@@ -1048,48 +1446,72 @@ function startRecording() {
     recorder = null;
     return;
   }
-  recorder.ondataavailable = function (e) {
-    if (e.data && e.data.size) recChunks.push(e.data);
+  recorder.ondataavailable = function (ev) {
+    if (ev.data && ev.data.size) recChunks.push(ev.data);
   };
   recorder.onstop = finishRecording;
   recorder.start(1000);
-  recording = true;
-  recStart = Date.now();
-  $('rec').className = 'recording';
-  $('rec').textContent = '⏹ 録音停止 00:00';
-  recTimer = setInterval(function () {
-    const s = Math.floor((Date.now() - recStart) / 1000);
-    $('rec').textContent = '⏹ 録音停止 ' + pad2(Math.floor(s / 60)) + ':' + pad2(s % 60);
-  }, 500);
-  scheduleBroadcast();
+  recKind = 'media';
+  $('recHint').textContent = '録音中（MP3エンコーダーを読み込めなかったため、webm/m4a形式で保存されます）。';
+  recUiStart();
 }
 
-function stopRecording() {
-  return new Promise(function (resolve) {
-    if (!recorder || recorder.state === 'inactive') {
-      resolve();
-      return;
-    }
-    recorder.addEventListener('stop', function () { resolve(); }, { once: true });
-    try { recorder.stop(); } catch (e) { resolve(); }
-    setTimeout(resolve, 3000);
-  });
+async function stopRecording() {
+  if (!recording || recStopping) return;
+  recStopping = true;
+  if (recKind === 'mp3') {
+    await new Promise(function (resolve) {
+      capWaiter = resolve;
+      try { capNode.port.postMessage(false); } catch (e) { resolve(); }
+      setTimeout(resolve, 1500);
+    });
+    capWaiter = null;
+    try {
+      const tail = mp3Enc.flush();
+      if (tail && tail.length) mp3Chunks.push(new Uint8Array(tail));
+    } catch (e) {}
+    mp3Enc = null;
+    finishRecording();
+  } else {
+    await new Promise(function (resolve) {
+      if (!recorder || recorder.state === 'inactive') {
+        resolve();
+        return;
+      }
+      recorder.addEventListener('stop', function () { resolve(); }, { once: true });
+      try { recorder.stop(); } catch (e) { resolve(); }
+      setTimeout(resolve, 3000);
+    });
+  }
+  recStopping = false;
 }
 
 function finishRecording() {
+  if (!recording) return;
   recording = false;
   clearInterval(recTimer);
   recTimer = null;
   $('rec').className = 'sub';
   $('rec').textContent = '⏺ 録音開始';
-  const type = (recorder && recorder.mimeType) || 'audio/webm';
-  recorder = null;
   scheduleBroadcast();
-  if (!recChunks.length) return;
 
-  const blob = new Blob(recChunks, { type: type });
-  recChunks = [];
-  const ext = type.indexOf('mp4') >= 0 ? 'm4a' : (type.indexOf('ogg') >= 0 ? 'ogg' : 'webm');
+  let blob;
+  let ext;
+  if (recKind === 'mp3') {
+    if (!mp3Chunks.length) return;
+    blob = new Blob(mp3Chunks, { type: 'audio/mpeg' });
+    mp3Chunks = [];
+    ext = 'mp3';
+  } else {
+    const type = (recorder && recorder.mimeType) || 'audio/webm';
+    recorder = null;
+    if (!recChunks.length) return;
+    blob = new Blob(recChunks, { type: type });
+    recChunks = [];
+    ext = type.indexOf('mp4') >= 0 ? 'm4a' : (type.indexOf('ogg') >= 0 ? 'ogg' : 'webm');
+  }
+  $('recHint').textContent = '録音を保存しました。下の「録音したファイル」から再生・ダウンロードできます。';
+
   const url = URL.createObjectURL(blob);
   const d = new Date();
   const stamp = d.getFullYear() + pad2(d.getMonth() + 1) + pad2(d.getDate()) + '-' +
@@ -1164,10 +1586,12 @@ async function start() {
   if (audioCtx) {
     await setupAudio();
   } else {
-    $('vcMsg').textContent = 'この端末ではボイスチェンジャー・録音・話者表示が使えません（AudioContext非対応）';
+    $('vcMsg').textContent = 'この端末ではボイスチェンジャー・録音・話者表示・人別の音量が使えません（AudioContext非対応）';
   }
 
   muted = false;
+  synced = false;
+  $('chatLog').textContent = '';
   setStatus('サーバーに接続中…', 'warn');
   setDebug(null, null);
 
@@ -1193,6 +1617,7 @@ async function start() {
   $('mute').disabled = false;
   $('rec').disabled = false;
   $('leave').disabled = false;
+  setChatEnabled(true);
 
   levelTimer = setInterval(tick, 80);
   startStats();
@@ -1202,13 +1627,14 @@ async function start() {
 
 async function stop() {
   const wasRunning = running;
-  running = false;
   if (recording) await stopRecording();
+  running = false;
+  setChatEnabled(false);
   clearInterval(levelTimer);
   clearInterval(statsTimer);
   clearTimeout(bcTimer);
   statsTimer = null;
-  Array.from(peers.keys()).forEach(removePeer);
+  Array.from(peers.keys()).forEach(function (id) { removePeer(id); });
   tiles.forEach(function (t) { t.el.remove(); });
   tiles.clear();
   orderKey = '';
@@ -1221,6 +1647,7 @@ async function stop() {
   releaseAudio();
   try { await gs('leave', room, myId); } catch (e) {}
   muted = false;
+  synced = false;
   $('rtt').textContent = '';
   $('tap').hidden = true;
   $('join').disabled = false;
@@ -1276,6 +1703,25 @@ $('robot').onchange = function () {
   scheduleBroadcast();
 };
 $('name').oninput = scheduleBroadcast;
+
+// チャット
+$('chatSend').onclick = sendChat;
+$('chatInput').addEventListener('keydown', function (e) {
+  // 日本語の変換を確定するEnterでは送信しない
+  if (e.key === 'Enter' && !e.isComposing && e.keyCode !== 229) {
+    e.preventDefault();
+    sendChat();
+  }
+});
+
+// スタンプのボタンを作る
+STAMPS.forEach(function (s) {
+  const b = document.createElement('button');
+  b.textContent = s;
+  b.disabled = true;
+  b.onclick = function () { sendStamp(s); };
+  $('stamps').appendChild(b);
+});
 
 applyPreset('low');
 
